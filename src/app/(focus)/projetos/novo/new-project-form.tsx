@@ -10,6 +10,9 @@ export type InterestOption = { slug: string; label: string };
 
 export function NewProjectForm({ interests, defaultInterest }: { interests: InterestOption[]; defaultInterest: string }) {
   const [state, action, pending] = useActionState<ProjectFormState, FormData>(createProject, {});
+  // Campos controlados: o React 19 repõe campos não controlados quando a ação termina, mesmo com erro.
+  const [title, setTitle] = useState("");
+  const [interestSlug, setInterestSlug] = useState(defaultInterest);
   const [description, setDescription] = useState("");
 
   return (
@@ -22,13 +25,21 @@ export function NewProjectForm({ interests, defaultInterest }: { interests: Inte
           required
           maxLength={PROJECT_TITLE_MAX}
           autoComplete="off"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
           placeholder="Ex.: Uma ilustração do meu bairro"
           className={inputClass}
         />
       </Field>
 
       <Field label="Interesse">
-        <select name="interestSlug" required defaultValue={defaultInterest} className={`${inputClass} appearance-none`}>
+        <select
+          name="interestSlug"
+          required
+          value={interestSlug}
+          onChange={(e) => setInterestSlug(e.target.value)}
+          className={`${inputClass} appearance-none`}
+        >
           {interests.map((i) => (
             <option key={i.slug} value={i.slug}>
               {i.label}

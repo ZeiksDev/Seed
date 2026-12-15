@@ -107,13 +107,8 @@ export const POST_BODY_MAX = 2000;
 export const COMMENT_BODY_MAX = 1500;
 export const POST_MAX_ATTACHMENTS = 4;
 
-/** Aceita apenas caminhos relativos internos (evita redirecionamentos para fora). */
-export function safeReturnPath(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const v = value.trim();
-  if (!v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\") || v.length > 512) return null;
-  return v;
-}
+// `safeReturnPath` vive em `@/lib/safe-path` (também usado pela autenticação).
+export { safeReturnPath } from "../safe-path";
 
 // ---------- Feed ----------
 

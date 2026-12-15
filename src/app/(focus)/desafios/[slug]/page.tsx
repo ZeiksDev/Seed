@@ -68,9 +68,9 @@ export default async function ChallengePage(props: PageProps<"/desafios/[slug]">
             {daysLeftLabel(challenge.endsAt, now)}
           </span>
         </div>
-        <p className="mt-4 text-[13px] font-bold uppercase tracking-wide text-white/85">Desafio Crescer Juntos</p>
+        <p className="mt-4 text-[13px] font-bold uppercase tracking-wide text-white">Desafio Crescer Juntos</p>
         <h1 className="mt-1 text-[26px] font-bold leading-tight">{challenge.title}</h1>
-        <p className="mt-2 text-[15px] text-white/85">
+        <p className="mt-2 text-[15px] text-white">
           {formatDate(challenge.startsAt)} – {formatDate(challengeLastDay(challenge.endsAt))}
           {interest && (
             <>

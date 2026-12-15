@@ -11,45 +11,113 @@ import { firstLine, normalize } from "./_components/text";
 import { cn } from "@/lib/cn";
 
 const PER_SECTION = 6;
+/** Quantas linhas lemos de cada vez e no máximo, por secção, ao procurar correspondências. */
+const SCAN_BATCH = 250;
+const SCAN_MAX = 5000;
 const rowClass =
   "flex items-center gap-3 rounded-2xl bg-white p-4 shadow-[var(--shadow-card)] transition hover:bg-cream-dark/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf";
 
+/**
+ * Percorre as linhas por ordem (em lotes) e devolve os IDs das primeiras que correspondem.
+ * A comparação é feita em JS com normalize(): o `contains` do Prisma em SQLite é um LIKE
+ * sensível a acentos (e a maiúsculas fora do ASCII) e trata `%` e `_` como curingas.
+ */
+async function firstMatchingIds<T extends { id: string }>(
+  fetchBatch: (skip: number, take: number) => Promise<T[]>,
+  matches: (row: T) => boolean,
+): Promise<string[]> {
+  const ids: string[] = [];
+  for (let skip = 0; skip < SCAN_MAX; skip += SCAN_BATCH) {
+    const rows = await fetchBatch(skip, SCAN_BATCH);
+    for (const row of rows) {
+      if (matches(row)) ids.push(row.id);
+      if (ids.length >= PER_SECTION) return ids;
+    }
+    if (rows.length < SCAN_BATCH) break;
+  }
+  return ids;
+}
+
+/** Repõe a ordem dos IDs encontrados (findMany com `in` não garante ordem). */
+function inOrder<T extends { id: string }>(ids: string[], rows: T[]): T[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 /** Resultados de pesquisa em Explorar: interesses, pessoas, publicações e projetos. */
 export async function SearchResults({ q }: { q: string }) {
-  const nq = normalize(q);
-  const interests = INTERESTS.filter((i) => normalize(i.name).includes(nq) || normalize(i.tagline).includes(nq));
+  const nq = normalize(q.trim());
+  const has = (text: string | null | undefined) => !!text && normalize(text).includes(nq);
+  const interests = INTERESTS.filter((i) => has(i.name) || has(i.tagline));
 
-  const [people, posts, projects] = await Promise.all([
-    db.user.findMany({
-      where: { name: { contains: q }, onboardedAt: { not: null } },
-      orderBy: { lastSeenAt: "desc" },
-      take: PER_SECTION,
-      select: {
-        id: true,
-        name: true,
-        avatarColor: true,
-        interests: { orderBy: { createdAt: "asc" }, take: 2, select: { interestSlug: true, customName: true } },
-      },
-    }),
-    db.post.findMany({
-      where: { body: { contains: q } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: PER_SECTION,
-      select: { id: true, type: true, body: true, createdAt: true, author: { select: { name: true } } },
-    }),
-    db.project.findMany({
-      where: { OR: [{ title: { contains: q } }, { description: { contains: q } }] },
-      orderBy: { updatedAt: "desc" },
-      take: PER_SECTION,
-      select: {
-        id: true,
-        title: true,
-        status: true,
-        interestSlug: true,
-        user: { select: { name: true, interests: { select: { interestSlug: true, customName: true } } } },
-      },
-    }),
+  const [personIds, postIds, projectIds] = await Promise.all([
+    firstMatchingIds(
+      (skip, take) =>
+        db.user.findMany({
+          where: { onboardedAt: { not: null } },
+          orderBy: [{ lastSeenAt: "desc" }, { id: "asc" }],
+          skip,
+          take,
+          select: { id: true, name: true },
+        }),
+      (u) => has(u.name),
+    ),
+    firstMatchingIds(
+      (skip, take) =>
+        db.post.findMany({
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip,
+          take,
+          select: { id: true, body: true },
+        }),
+      (p) => has(p.body),
+    ),
+    firstMatchingIds(
+      (skip, take) =>
+        db.project.findMany({
+          orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+          skip,
+          take,
+          select: { id: true, title: true, description: true },
+        }),
+      (p) => has(p.title) || has(p.description),
+    ),
   ]);
+
+  const [peopleRows, postRows, projectRows] = await Promise.all([
+    personIds.length
+      ? db.user.findMany({
+          where: { id: { in: personIds } },
+          select: {
+            id: true,
+            name: true,
+            avatarColor: true,
+            interests: { orderBy: { createdAt: "asc" }, take: 2, select: { interestSlug: true, customName: true } },
+          },
+        })
+      : [],
+    postIds.length
+      ? db.post.findMany({
+          where: { id: { in: postIds } },
+          select: { id: true, type: true, body: true, createdAt: true, author: { select: { name: true } } },
+        })
+      : [],
+    projectIds.length
+      ? db.project.findMany({
+          where: { id: { in: projectIds } },
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            interestSlug: true,
+            user: { select: { name: true, interests: { select: { interestSlug: true, customName: true } } } },
+          },
+        })
+      : [],
+  ]);
+  const people = inOrder(personIds, peopleRows);
+  const posts = inOrder(postIds, postRows);
+  const projects = inOrder(projectIds, projectRows);
 
   const total = interests.length + people.length + posts.length + projects.length;
   if (total === 0) {

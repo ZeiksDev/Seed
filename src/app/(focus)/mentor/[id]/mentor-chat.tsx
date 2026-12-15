@@ -126,6 +126,8 @@ export function MentorChat({ conversationId, isExercise, exerciseTitle, initialM
           const next = appendStreamChunk(reply.content, decoder.decode(value, { stream: true }));
           reply.content = next.text;
           reply.offline = reply.offline || next.offline;
+          // Uma recusa não gasta pista (o servidor também não a guarda como tal)
+          if (next.refused) reply.hintLevel = null;
           setStreaming({ ...reply });
         }
       } catch {
@@ -209,7 +211,8 @@ export function MentorChat({ conversationId, isExercise, exerciseTitle, initialM
               type="button"
               disabled={busy}
               onClick={() => void send({ action })}
-              className={chipClass(false, "font-semibold disabled:opacity-50")}
+              // Compactos (como no ecrã 09): duas pistas por linha a 390px, para sobrar espaço para a conversa
+              className={chipClass(false, "h-9 whitespace-nowrap px-2.5 text-[14px] font-semibold disabled:opacity-50")}
             >
               {MENTOR_ACTION_LABELS[action]}
             </button>

@@ -126,7 +126,7 @@ async function Discover({ userId }: { userId: string }) {
         <section aria-labelledby="desafio" className="mt-7">
           <div className="rounded-[var(--radius-card)] bg-leaf p-5 text-white">
             <div className="flex items-start justify-between gap-3">
-              <p className="pt-1 text-[13px] font-bold uppercase tracking-wide text-white/85">Desafio Crescer Juntos</p>
+              <p className="pt-1 text-[13px] font-bold uppercase tracking-wide text-white">Desafio Crescer Juntos</p>
               <span className="shrink-0 rounded-full bg-sun px-3 py-1 text-[13px] font-bold text-sun-ink">
                 {daysLeftLabel(featured.endsAt, now)}
               </span>
@@ -137,7 +137,7 @@ async function Discover({ userId }: { userId: string }) {
                 {featured.title}
               </Link>
             </h2>
-            <p className="mt-2 text-[15px] text-white/85">
+            <p className="mt-2 text-[15px] text-white">
               {participantsLabel(featured.participantCount)} · termina a {formatDate(challengeLastDay(featured.endsAt))}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">

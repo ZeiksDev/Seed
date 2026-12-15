@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { FALLBACK_BETA, MENTOR_MODEL, describeAIError, getAnthropic, isAIEnabled } from "./client";
+import { FALLBACK_BETA, INTERACTIVE_REQUEST, MENTOR_MODEL, describeAIError, getAnthropic, isAIEnabled } from "./client";
 
 // Geração de conteúdo com IA (exercícios e percursos) através de structured outputs.
 // Devolve sempre null em caso de falha: quem chama recorre ao conteúdo curado.
@@ -101,7 +101,8 @@ O exercício deve caber numa sessão curta, poder ser feito com o que a pessoa j
           },
         ],
       },
-      { timeout: 60_000 },
+      // Alguém está à espera: limite curto e sem novas tentativas (falhar → conteúdo curado).
+      { ...INTERACTIVE_REQUEST },
     );
     if (response.stop_reason === "refusal") return null;
     const parsed = ExerciseStrict.safeParse(response.parsed_output);
@@ -169,7 +170,8 @@ O percurso tem entre 5 e 7 etapas, começa sempre pelo mais básico e a última 
           },
         ],
       },
-      { timeout: 60_000 },
+      // Alguém está à espera: limite curto e sem novas tentativas (falhar → conteúdo curado).
+      { ...INTERACTIVE_REQUEST },
     );
     if (response.stop_reason === "refusal") return null;
     const parsed = RoadmapStrict.safeParse(response.parsed_output);

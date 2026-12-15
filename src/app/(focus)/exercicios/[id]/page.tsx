@@ -270,11 +270,39 @@ export default async function ExercisePage(props: PageProps<"/exercicios/[id]">)
             select: { id: true, emoji: true, title: true },
           })
         : [];
+    // Se este exercício fechou a etapa (completeStage corre logo a seguir à conclusão), diz qual se abriu.
+    const stageDone =
+      celebrate && exercise.completedAt && exercise.stageId
+        ? await db.roadmapStage.findFirst({
+            where: {
+              id: exercise.stageId,
+              status: "done",
+              completedAt: {
+                gte: new Date(exercise.completedAt.getTime() - 2000),
+                lte: new Date(exercise.completedAt.getTime() + 2 * 60 * 1000),
+              },
+            },
+            select: { order: true, title: true, roadmapId: true },
+          })
+        : null;
+    const nextStage = stageDone
+      ? await db.roadmapStage.findFirst({
+          where: { roadmapId: stageDone.roadmapId, order: { gt: stageDone.order } },
+          orderBy: { order: "asc" },
+          select: { title: true },
+        })
+      : null;
 
     content = (
       <>
         {celebrate ? (
-          <Celebration mascot={profile.mascot} personality={profile.seed.personality} seedName={profile.seed.name} milestones={milestones} />
+          <Celebration
+            mascot={profile.mascot}
+            personality={profile.seed.personality}
+            seedName={profile.seed.name}
+            milestones={milestones}
+            stage={stageDone ? { finished: stageDone.title, opened: nextStage?.title ?? null } : null}
+          />
         ) : (
           <Card tint="leaf" className="mb-4">
             <div className="text-[17px] font-bold text-ink">

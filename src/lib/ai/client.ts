@@ -16,6 +16,16 @@ export function isAIEnabled() {
   return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 }
 
+/**
+ * Opções por pedido para chamadas feitas enquanto alguém espera (onboarding, concluir um exercício):
+ * sem novas tentativas e com um limite curto — se a IA estiver lenta ou em baixo, usamos o conteúdo
+ * curado em segundos, em vez de deixar a pessoa minutos à espera (90 s × 3 tentativas).
+ */
+export const INTERACTIVE_REQUEST = { timeout: 25_000, maxRetries: 0 } as const;
+
+/** Tempo máximo à espera do primeiro pedaço da resposta do mentor antes de passar ao mentor offline. */
+export const MENTOR_FIRST_CHUNK_MS = 20_000;
+
 /** Cliente singleton, criado só quando é preciso. Lança erro se a IA estiver desligada. */
 export function getAnthropic(): Anthropic {
   if (!isAIEnabled()) throw new Error("ANTHROPIC_API_KEY não está configurada.");

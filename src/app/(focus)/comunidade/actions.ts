@@ -9,6 +9,7 @@ import { POST_TYPES, REACTION_KINDS } from "@/lib/types";
 import { firstName } from "@/lib/format";
 import { notify } from "@/lib/services/notifications";
 import { refreshMilestones } from "@/lib/services/milestones";
+import { isChallengeActive } from "@/lib/services/challenges";
 import {
   COMMENT_BODY_MAX,
   POST_BODY_MAX,
@@ -76,7 +77,7 @@ export async function createPost(_prev: FormState, formData: FormData): Promise<
     if (owned !== data.uploadIds.length) return { error: "Um dos ficheiros já não está disponível. Volta a adicioná-lo." };
   }
 
-  const [exercise, project, challenge, interests] = await Promise.all([
+  const [exercise, project, foundChallenge, interests] = await Promise.all([
     data.exerciseId ? db.exercise.findFirst({ where: { id: data.exerciseId, userId: user.id } }) : null,
     data.projectId ? db.project.findFirst({ where: { id: data.projectId, userId: user.id } }) : null,
     data.challengeSlug ? db.challenge.findUnique({ where: { slug: data.challengeSlug } }) : null,
@@ -84,12 +85,15 @@ export async function createPost(_prev: FormState, formData: FormData): Promise<
   ]);
   if (data.exerciseId && !exercise) return { error: "Não encontrámos esse exercício no teu percurso." };
   if (data.projectId && !project) return { error: "Não encontrámos esse projeto." };
-  if (data.challengeSlug && !challenge) return { error: "Esse desafio já não existe." };
+  if (data.challengeSlug && !foundChallenge) return { error: "Esse desafio já não existe." };
+  // Mesma regra que joinChallenge: depois do fim já não há entregas nem novas participações.
+  // A publicação segue na mesma, apenas sem ligação ao desafio (ex.: formulário aberto depois do fim).
+  const challenge = foundChallenge && isChallengeActive(foundChallenge) ? foundChallenge : null;
 
   const allowedInterests = new Set<string>(interests.map((i) => i.interestSlug));
   if (exercise) allowedInterests.add(exercise.interestSlug);
   if (project) allowedInterests.add(project.interestSlug);
-  if (challenge?.interestSlug) allowedInterests.add(challenge.interestSlug);
+  if (foundChallenge?.interestSlug) allowedInterests.add(foundChallenge.interestSlug);
   if (data.interestSlug && !allowedInterests.has(data.interestSlug)) {
     return { error: "Escolhe um dos teus interesses." };
   }
@@ -127,17 +131,17 @@ export async function createPost(_prev: FormState, formData: FormData): Promise<
 
   // Participação no desafio (concluído quando se mostra o resultado)
   if (challenge) {
-    const existing = await db.challengeParticipant.findUnique({
-      where: { challengeId_userId: { challengeId: challenge.id, userId: user.id } },
-    });
+    const key = { challengeId_userId: { challengeId: challenge.id, userId: user.id } };
     const complete = data.type === "showcase";
-    if (!existing) {
-      await db.challengeParticipant.create({
-        data: { challengeId: challenge.id, userId: user.id, completedAt: complete ? new Date() : null },
-      });
-    } else if (complete && !existing.completedAt) {
-      await db.challengeParticipant.update({
-        where: { challengeId_userId: { challengeId: challenge.id, userId: user.id } },
+    await db.challengeParticipant.upsert({
+      where: key,
+      create: { challengeId: challenge.id, userId: user.id, completedAt: complete ? new Date() : null },
+      update: {},
+    });
+    if (complete) {
+      // Só marca a primeira entrega (não substitui uma data já existente)
+      await db.challengeParticipant.updateMany({
+        where: { challengeId: challenge.id, userId: user.id, completedAt: null },
         data: { completedAt: new Date() },
       });
     }
@@ -288,9 +292,25 @@ export async function deletePost(postId: string): Promise<void> {
   const user = await requireOnboardedUser();
   const id = idSchema.safeParse(postId);
   if (!id.success) return;
-  const post = await db.post.findUnique({ where: { id: id.data }, select: { id: true, authorId: true } });
+  const post = await db.post.findUnique({
+    where: { id: id.data },
+    select: { id: true, authorId: true, type: true, challengeId: true },
+  });
   if (!post || post.authorId !== user.id) return;
   await db.post.delete({ where: { id: post.id } });
+
+  // Se era a única entrega (Montra) num desafio, a participação volta a "inscrito, ainda sem entrega"
+  if (post.challengeId && post.type === "showcase") {
+    const remaining = await db.post.count({
+      where: { authorId: user.id, challengeId: post.challengeId, type: "showcase" },
+    });
+    if (remaining === 0) {
+      await db.challengeParticipant.updateMany({
+        where: { challengeId: post.challengeId, userId: user.id },
+        data: { completedAt: null },
+      });
+    }
+  }
   revalidateCommunity();
   redirect("/comunidade");
 }

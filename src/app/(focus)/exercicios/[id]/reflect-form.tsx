@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button, FormError, textareaClass } from "@/components/ui";
 import { finishExercise, type ExerciseFormState } from "./actions";
 import { BottomBar } from "./bottom-bar";
@@ -18,6 +18,8 @@ export function ReflectForm({
   submitLabel: string;
 }) {
   const [state, action, pending] = useActionState<ExerciseFormState, FormData>(finishExercise, {});
+  // Controlado: o React 19 repõe campos com defaultValue quando a ação termina, mesmo com erro.
+  const [reflection, setReflection] = useState(initialReflection);
 
   return (
     <form action={action}>
@@ -29,7 +31,8 @@ export function ReflectForm({
           name="reflection"
           rows={6}
           maxLength={2000}
-          defaultValue={initialReflection}
+          value={reflection}
+          onChange={(e) => setReflection(e.target.value)}
           placeholder="Escreve o que te vier à cabeça. Ninguém mais vê isto."
           className={textareaClass}
         />

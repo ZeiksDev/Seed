@@ -6,6 +6,7 @@ import { Button, ButtonLink, ProgressBar } from "@/components/ui";
 import { MascotBubble } from "@/components/mascot-bubble";
 import type { MascotProps } from "@/components/mascot";
 import { onboardingInterestLine } from "@/lib/seed-voice";
+import { slugifyCustomInterest } from "@/lib/content/custom-slug";
 import { completeOnboarding, signOutFromOnboarding, type OnboardingInput, type OnboardingResult } from "./actions";
 import { clearDraft, customKey, customNameOf, isCustomKey, loadDraft, saveDraft, type Draft, type InterestOption } from "./draft";
 import { CUSTOM_INTEREST_MAX, CUSTOM_INTEREST_MIN, MAX_CUSTOM_INTERESTS } from "./options";
@@ -57,14 +58,15 @@ export function OnboardingFlow({ userId, interests }: { userId: string; interest
     const name = rawName.replace(/\s+/g, " ").trim();
     if (name.length < CUSTOM_INTEREST_MIN) return "Escreve um nome um pouco maior.";
     if (name.length > CUSTOM_INTEREST_MAX) return `Usa no máximo ${CUSTOM_INTEREST_MAX} caracteres.`;
-    const lower = name.toLocaleLowerCase("pt-PT");
-    const catalog = interests.find((i) => i.name.toLocaleLowerCase("pt-PT") === lower);
+    // Compara como o servidor (sem acentos, maiúsculas nem pontuação): "Cerâmica" e "Ceramica!" são o mesmo.
+    const slug = slugifyCustomInterest(name);
+    const catalog = interests.find((i) => slugifyCustomInterest(i.name) === slug);
     if (catalog) {
       if (!draft.picks.includes(catalog.slug)) toggleInterest(catalog.slug);
       return null;
     }
     const customs = draft.picks.filter(isCustomKey);
-    if (customs.some((k) => customNameOf(k).toLocaleLowerCase("pt-PT") === lower)) return "Já acrescentaste esse interesse.";
+    if (customs.some((k) => slugifyCustomInterest(customNameOf(k)) === slug)) return "Já acrescentaste esse interesse.";
     if (customs.length >= MAX_CUSTOM_INTERESTS) return `Podes acrescentar até ${MAX_CUSTOM_INTERESTS} interesses teus.`;
     update({ picks: [...draft.picks, customKey(name)] });
     return null;

@@ -5,7 +5,7 @@ import { PostCard } from "@/components/post-card";
 import { Avatar, Badge, EmptyState, TopBar } from "@/components/ui";
 import { requireOnboardedUser } from "@/lib/auth";
 import { timeAgo } from "@/lib/format";
-import { getPostComments, getPostForViewer } from "@/lib/services/community";
+import { getPostComments, getPostForViewer, postTypeMeta } from "@/lib/services/community";
 import { CommentForm } from "./comment-form";
 import { ConfirmActionButton } from "./confirm-action-button";
 import { PendingSubmit } from "./pending-submit";
@@ -40,6 +40,7 @@ export default async function PostPage(props: PageProps<"/comunidade/[id]">) {
         }
       />
 
+      <h1 className="sr-only">{`${postTypeMeta(post.type).label} de ${post.author.name}`}</h1>
       <PostCard post={post} variant="full" className="mt-2" />
 
       <section id="respostas" aria-labelledby="respostas-titulo" className="mt-7">
@@ -115,7 +116,12 @@ export default async function PostPage(props: PageProps<"/comunidade/[id]">) {
       </section>
 
       <section aria-label="Responder" className="mt-6">
-        <CommentForm postId={post.id} wantsCritique={post.wantsCritique} isQuestion={post.type === "question"} />
+        <CommentForm
+          postId={post.id}
+          wantsCritique={post.wantsCritique}
+          isQuestion={post.type === "question"}
+          isMine={post.isMine}
+        />
       </section>
     </>
   );

@@ -3,6 +3,7 @@ import { EXERCISES, QUICK_ACTIVITIES, ROADMAPS } from "./catalog";
 import type { ExerciseTemplate, Interest, QuickActivity, RoadmapTemplate } from "./types";
 
 export * from "./types";
+export { slugifyCustomInterest } from "./custom-slug";
 export { INTERESTS, CUSTOM_PREFIX } from "./interests";
 export { ACHIEVEMENTS, getAchievement } from "./achievements";
 
@@ -10,17 +11,6 @@ const UNIVERSAL = "universal";
 
 export function isCustomInterest(slug: string) {
   return slug.startsWith(CUSTOM_PREFIX);
-}
-
-export function slugifyCustomInterest(name: string) {
-  const base = name
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 40);
-  return `${CUSTOM_PREFIX}${base || "outro"}`;
 }
 
 /** Resolve um interesse (catálogo ou personalizado). Nunca devolve undefined. */

@@ -1,10 +1,11 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db } from "./db";
+import { safeReturnPath } from "./safe-path";
 
 const SESSION_COOKIE = "seed_session";
 const SESSION_DAYS = 60;
@@ -71,10 +72,25 @@ export const getCurrentUser = cache(async () => {
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
-/** Exige sessão; redireciona para /entrar caso contrário. */
+/** Caminhos para onde não faz sentido voltar depois de entrar. */
+const NO_RETURN = /^\/(?:entrar|registar|onboarding)?(?:[/?#]|$)/;
+
+/** Caminho de regresso validado (ex.: de `?voltar=`), ou null. Nunca aponta para fora da app. */
+export function loginReturnPath(value: unknown): string | null {
+  const path = safeReturnPath(value);
+  return path && !NO_RETURN.test(path) ? path : null;
+}
+
+/** /entrar com `?voltar=<página pedida>` (o caminho chega pelo cabeçalho definido em `src/proxy.ts`). */
+async function loginUrl() {
+  const requested = loginReturnPath((await headers()).get("x-seed-path"));
+  return requested ? `/entrar?voltar=${encodeURIComponent(requested)}` : "/entrar";
+}
+
+/** Exige sessão; redireciona para /entrar (guardando a página pedida) caso contrário. */
 export async function requireUser() {
   const user = await getCurrentUser();
-  if (!user) redirect("/entrar");
+  if (!user) redirect(await loginUrl());
   return user;
 }
 
@@ -93,5 +109,8 @@ export function shouldWelcomeBack(user: CurrentUser) {
   if (!user.onboardedAt || !user.previousSeenAt) return false;
   const gap = user.lastSeenAt.getTime() - user.previousSeenAt.getTime();
   if (gap < RETURN_AFTER_DAYS * 24 * 60 * 60 * 1000) return false;
-  return !user.welcomedBackAt || user.welcomedBackAt < user.previousSeenAt;
+  // Compara com o momento deste regresso (lastSeenAt), não com a visita anterior: se a última
+  // visita depois de umas boas-vindas durou menos de SEEN_UPDATE_MS, previousSeenAt fica *antes*
+  // de welcomedBackAt e o ecrã seria saltado. Logo depois das boas-vindas, welcomedBackAt > lastSeenAt.
+  return !user.welcomedBackAt || user.welcomedBackAt < user.lastSeenAt;
 }

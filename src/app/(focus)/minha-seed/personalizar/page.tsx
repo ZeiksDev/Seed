@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { PageTitle, TopBar } from "@/components/ui";
 import { requireOnboardedUser } from "@/lib/auth";
 import { getSeedProfile } from "@/lib/services/seed";
-import { DEFAULT_CUSTOM_COLOR, SEED_NAME_LIMIT, type SeedEditorValue } from "@/components/seed-editor";
+import type { SeedEditorValue } from "@/components/seed-editor";
+import { DEFAULT_CUSTOM_COLOR, SEED_NAME_LIMIT } from "@/lib/mascot";
 import { SEED_CHARACTERS, SEED_COLORS, SEED_PERSONALITIES, isOneOf } from "@/lib/types";
 import { SeedForm } from "./seed-form";
 

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { AttachmentView } from "@/components/attachment-view";
 import { PostCard } from "@/components/post-card";
 import { Avatar, Badge, ButtonLink, EmptyState, SectionTitle, TopBar } from "@/components/ui";
-import { requireOnboardedUser } from "@/lib/auth";
+import { getCurrentUser, requireOnboardedUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
 import { getInterest } from "@/lib/content";
@@ -37,6 +37,9 @@ async function loadProject(id: string) {
 }
 
 export async function generateMetadata(props: PageProps<"/projetos/[id]">): Promise<Metadata> {
+  // Comunidade fechada: sem sessão não revelamos nada (os metadados são enviados antes do redirect)
+  const viewer = await getCurrentUser();
+  if (!viewer?.onboardedAt) return { title: "Projeto" };
   const { id } = await props.params;
   const project = id && id.length <= 64 ? await db.project.findUnique({ where: { id }, select: { title: true } }) : null;
   return { title: project?.title ?? "Projeto" };

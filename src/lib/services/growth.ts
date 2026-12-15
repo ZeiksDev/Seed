@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { getInterest, getQuickActivity } from "../content";
 import { POST_TYPES, isOneOf, type PostType } from "../types";
-import { monthsBetween } from "../format";
+import { addMonths, calendarParts, monthStart, monthsBetween } from "../format";
 
 // ---------------------------------------------------------------------------
 // Crescer — evolução real ao longo do tempo (nunca dias seguidos).
@@ -82,10 +82,6 @@ function snippet(text: string, max = 60) {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
   return `${clean.slice(0, max - 1).trimEnd()}…`;
-}
-
-function addMonths(date: Date, months: number) {
-  return new Date(date.getFullYear(), date.getMonth() + months, date.getDate(), date.getHours(), date.getMinutes());
 }
 
 async function customNames(userId: string) {
@@ -351,7 +347,8 @@ async function getYearly(userId: string, createdAt: Date, now: Date): Promise<Ye
   const byMonth = new Map<string, number>();
   const bump = (d: Date | null) => {
     if (!d) return;
-    const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
+    const { year, month } = calendarParts(d);
+    const key = `${year}-${month}`;
     byMonth.set(key, (byMonth.get(key) ?? 0) + 1);
   };
   exercises.forEach((e) => bump(e.completedAt));
@@ -453,13 +450,16 @@ export function parseMonthParam(value: string): { year: number; month: number } 
   return { year: Number(m[1]), month: Number(m[2]) };
 }
 
+/** "YYYY-MM" do mês (no calendário de Lisboa) que contém `date`. */
 export function monthParam(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  const { year, month } = calendarParts(date);
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 export async function getMonthlyReport(userId: string, year: number, month: number): Promise<MonthlyReport> {
-  const start = new Date(year, month - 1, 1);
-  const end = new Date(year, month, 1);
+  // Limites do mês no calendário de Lisboa (o servidor corre em UTC).
+  const start = monthStart(year, month);
+  const end = monthStart(year, month + 1);
   const range = { gte: start, lt: end };
 
   const [exercises, activityLogs, entries, createdProjects, finished, posts, comments, peopleHelped, milestones, stages] =

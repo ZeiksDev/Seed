@@ -1,6 +1,7 @@
 // A voz da mascote: frases curtas, calorosas, nunca culpabilizantes.
 // Princípio: "Bem-vindo de volta!" em vez de "Perdeste a tua sequência".
 import type { SeedPersonality } from "./types";
+import { calendarParts } from "./format";
 
 type Lines = Record<SeedPersonality, string[]>;
 
@@ -42,7 +43,9 @@ function personality(p: string): SeedPersonality {
 
 /** Semente determinística por dia, para a frase não mudar a cada refresh. */
 export function daySeed(date = new Date()) {
-  return date.getFullYear() * 400 + date.getMonth() * 31 + date.getDate();
+  // Dia no calendário de Lisboa (não no fuso do servidor).
+  const { year, month, day } = calendarParts(date);
+  return year * 400 + (month - 1) * 31 + day;
 }
 
 export function homePrompt(p: string, seed = daySeed()) {

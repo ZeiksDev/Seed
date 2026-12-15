@@ -5,21 +5,56 @@ import { firstName } from "@/lib/format";
 import { assignNextExercise } from "@/lib/services/roadmap";
 import { firstSentence, parseHints, parseSteps } from "@/lib/services/exercise-progress";
 
-const openExerciseInclude = { stage: { select: { order: true, title: true } } } as const;
+const openExerciseInclude = { stage: { select: { order: true, title: true, status: true } } } as const;
 
-/** Exercícios por terminar, do mais recentemente mexido para o mais antigo. */
+/** Margem para considerar que um exercício foi mexido depois de criado (createdAt ≈ updatedAt). */
+const TOUCH_MARGIN_MS = 2000;
+
+/**
+ * Exercícios por terminar, pela ordem em que fazem sentido no Início:
+ * 1. os da etapa em curso antes dos de etapas já concluídas;
+ * 2. primeiro os interesses com atividade mais recente (exercício mexido ou concluído);
+ * 3. sem atividade nenhuma (ex.: logo a seguir ao onboarding), pela ordem de escolha dos interesses —
+ *    o primeiro escolhido é o principal, como promete o ecrã "Está tudo pronto".
+ */
 async function findOpenExercises(userId: string) {
-  return db.exercise.findMany({
-    where: { userId, completedAt: null },
-    orderBy: { updatedAt: "desc" },
-    include: openExerciseInclude,
-    take: 20,
-  });
+  const [open, interests, lastCompleted] = await Promise.all([
+    db.exercise.findMany({
+      where: { userId, completedAt: null },
+      orderBy: { updatedAt: "desc" },
+      include: openExerciseInclude,
+      take: 20,
+    }),
+    db.userInterest.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { interestSlug: true } }),
+    db.exercise.groupBy({
+      by: ["interestSlug"],
+      where: { userId, completedAt: { not: null } },
+      _max: { completedAt: true },
+    }),
+  ]);
+  const interestOrder = new Map(interests.map((i, index) => [i.interestSlug, index]));
+  const completedAt = new Map(lastCompleted.map((c) => [c.interestSlug, c._max.completedAt?.getTime() ?? 0]));
+  const activity = (e: (typeof open)[number]) => {
+    const touched = e.updatedAt.getTime() - e.startedAt.getTime() > TOUCH_MARGIN_MS ? e.updatedAt.getTime() : 0;
+    return Math.max(touched, completedAt.get(e.interestSlug) ?? 0);
+  };
+  const inCurrentStage = (e: (typeof open)[number]) => (!e.stage || e.stage.status === "current" ? 0 : 1);
+  return open
+    .map((e) => ({ e, current: inCurrentStage(e), activity: activity(e), order: interestOrder.get(e.interestSlug) ?? Infinity }))
+    .sort(
+      (a, b) =>
+        a.current - b.current ||
+        b.activity - a.activity ||
+        a.order - b.order ||
+        a.e.startedAt.getTime() - b.e.startedAt.getTime(),
+    )
+    .map(({ e }) => e);
 }
 
 /**
  * Exercícios em curso. Se não houver nenhum, tenta atribuir o próximo de cada etapa atual
- * (idempotente: assignNextExercise devolve o aberto se já existir).
+ * (idempotente e seguro em paralelo: assignNextExercise devolve o aberto se já existir).
+ * Aqui nunca se chama a IA: o render do Início não deve esperar por ela (isso acontece ao concluir).
  */
 export async function getOpenExercises(userId: string) {
   const open = await findOpenExercises(userId);
@@ -31,7 +66,7 @@ export async function getOpenExercises(userId: string) {
   if (stages.length === 0) return open;
   let created = 0;
   for (const s of stages) {
-    if (await assignNextExercise(userId, s.id)) created++;
+    if (await assignNextExercise(userId, s.id, { allowAI: false })) created++;
   }
   return created > 0 ? findOpenExercises(userId) : open;
 }

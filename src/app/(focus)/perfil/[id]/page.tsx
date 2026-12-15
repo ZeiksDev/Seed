@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Mascot } from "@/components/mascot";
 import { PostCard } from "@/components/post-card";
 import { Avatar, Badge, ButtonLink, EmptyState, SectionTitle, TopBar, tintClass } from "@/components/ui";
-import { requireOnboardedUser } from "@/lib/auth";
+import { getCurrentUser, requireOnboardedUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
 import { INTERESTS, getInterest } from "@/lib/content";
@@ -48,8 +48,11 @@ async function loadUser(id: string) {
 }
 
 export async function generateMetadata(props: PageProps<"/perfil/[id]">): Promise<Metadata> {
+  // Comunidade fechada: sem sessão não revelamos nada (os metadados são enviados antes do redirect)
+  const viewer = await getCurrentUser();
+  if (!viewer?.onboardedAt) return { title: "Perfil" };
   const { id } = await props.params;
-  const user = id && id.length <= 64 ? await db.user.findUnique({ where: { id }, select: { name: true } }) : null;
+  const user = await loadUser(id);
   return { title: user?.name ?? "Perfil" };
 }
 

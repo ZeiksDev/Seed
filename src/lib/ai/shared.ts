@@ -41,10 +41,17 @@ export type RelatedPost = { id: string; excerpt: string };
 /**
  * Junta um pedaço do fluxo ao texto já recebido, respeitando os marcadores de reinício.
  * `offline` fica true se o resto da resposta passou para o mentor offline.
+ * `refused` fica true se o texto foi substituído pela mensagem de recusa (STREAM_RESET simples):
+ * essa resposta não conta como pista.
  */
-export function appendStreamChunk(current: string, chunk: string): { text: string; offline: boolean } {
+export function appendStreamChunk(
+  current: string,
+  chunk: string,
+): { text: string; offline: boolean; refused: boolean } {
   const combined = current + chunk;
-  const reset = Math.max(combined.lastIndexOf(STREAM_RESET), combined.lastIndexOf(STREAM_RESET_OFFLINE));
-  if (reset === -1) return { text: combined, offline: false };
-  return { text: combined.slice(reset + 1), offline: combined.includes(STREAM_RESET_OFFLINE) };
+  const plain = combined.lastIndexOf(STREAM_RESET);
+  const toOffline = combined.lastIndexOf(STREAM_RESET_OFFLINE);
+  const reset = Math.max(plain, toOffline);
+  if (reset === -1) return { text: combined, offline: false, refused: false };
+  return { text: combined.slice(reset + 1), offline: toOffline !== -1, refused: plain > toOffline };
 }

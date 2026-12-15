@@ -3,12 +3,13 @@
 import { useActionState } from "react";
 import { Field, FormError, inputClass } from "@/components/ui";
 import { login, type LoginState } from "./actions";
-import { PasswordInput, SubmitButton } from "./form-parts";
+import { PasswordField, SubmitButton } from "./form-parts";
 
-export function LoginForm() {
+export function LoginForm({ voltar }: { voltar?: string | null }) {
   const [state, action] = useActionState<LoginState, FormData>(login, {});
   return (
     <form action={action} noValidate>
+      {voltar && <input type="hidden" name="voltar" value={voltar} />}
       <FormError message={state.error} />
       <Field label="Email">
         <input
@@ -24,9 +25,7 @@ export function LoginForm() {
           className={inputClass}
         />
       </Field>
-      <Field label="Palavra-passe">
-        <PasswordInput name="password" autoComplete="current-password" required maxLength={200} placeholder="A tua palavra-passe" />
-      </Field>
+      <PasswordField label="Palavra-passe" name="password" autoComplete="current-password" required maxLength={200} placeholder="A tua palavra-passe" />
       <SubmitButton pendingText="A entrar…" className="mt-2">
         Entrar
       </SubmitButton>

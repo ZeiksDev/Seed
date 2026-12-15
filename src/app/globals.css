@@ -9,7 +9,7 @@
   --color-line: #e3dfd3;
   --color-ink: #1d2a21;
   --color-ink-soft: #3c4a40;
-  --color-muted: #77817a;
+  --color-muted: #5a645d; /* ≥ 4.5:1 (WCAG AA) em creme, branco e em todos os tons dos cartões */
 
   --color-leaf: #2e7d4f;
   --color-leaf-dark: #246640;

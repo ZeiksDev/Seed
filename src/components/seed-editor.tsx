@@ -8,6 +8,7 @@ import {
   CHARACTER_OPTIONS,
   COLOR_OPTIONS,
   PERSONALITY_OPTIONS,
+  SEED_NAME_LIMIT,
   characterLabel,
   environmentOption,
   personalityLabel,
@@ -15,10 +16,6 @@ import {
 import { homePrompt } from "@/lib/seed-voice";
 import type { SeedCharacter, SeedColor, SeedPersonality } from "@/lib/types";
 import { cn } from "@/lib/cn";
-
-/** Limite do nome da Seed (igual ao do onboarding e ao validado no servidor). */
-export const SEED_NAME_LIMIT = 24;
-export const DEFAULT_CUSTOM_COLOR = "#f2a0b5";
 
 export type SeedEditorValue = {
   name: string;

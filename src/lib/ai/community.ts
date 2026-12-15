@@ -19,7 +19,13 @@ const STOPWORDS = new Set(
     "num numa o os ou para pela pelas pelo pelos por porque qual quando que quem se sem ser seu sua so sobre tambem te tem tenho " +
     "ter teu tua tu um uma umas uns voce vou vai sao estar esta fazer faz fiz consigo coisa coisas algo alguem acho parece ainda " +
     "assim aqui ali bem bom boa onde quero queria posso pode podes porque porquê porque sim agora sempre nunca tudo todo toda " +
-    "todos todas outra outro outras outros cada pouco muita muitos muitas dar dá dei the and"
+    "todos todas outra outro outras outros cada pouco muita muitos muitas dar dá dei the and " +
+    // Verbos e palavras genéricas de quem pede ajuda: aparecem em qualquer tema e não dizem nada sobre ele.
+    "olá ola começar comecar comecei comeco começo começa inicio início iniciar aprender aprendi aprendo tentar tentei tento " +
+    "perceber percebo percebi entender entendo saber sei sabes conseguir consegui consigo ajuda ajudar ajudas preciso precisava " +
+    "gostava gosto gostei ideia ideias forma maneira jeito melhor melhores primeiro primeira começo fazer fazes fiz feito " +
+    "experimentar experimentei dica dicas pista pistas exemplo exemplos dúvida duvida duvidas problema problemas hoje ontem " +
+    "querer quer queres vez vezes tipo"
   )
     .split(/\s+/)
     .filter(Boolean),
@@ -46,6 +52,10 @@ export function excerpt(body: string, max = 90) {
   const text = sentence.length >= 20 ? sentence : firstLine;
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
+
+/** Mínimos para sugerir uma publicação de outro interesse (ou quando não sabemos o interesse). */
+const OTHER_INTEREST_MIN_MATCHES = 2;
+const OTHER_INTEREST_MIN_SCORE = 3;
 
 /**
  * A publicação recente mais relevante para `text` (ou null se nada for suficientemente parecido).
@@ -78,7 +88,11 @@ export async function findRelatedPost(
       }
     }
     if (matches === 0 || score < 1.5) continue;
-    if (interestSlug && post.interestSlug === interestSlug) score += 1.5;
+    // Uma só palavra em comum chega dentro do mesmo interesse; fora dele é preciso mais coincidência
+    // (senão "começar a desenhar" acaba a sugerir uma publicação de programação).
+    const sameInterest = Boolean(interestSlug) && post.interestSlug === interestSlug;
+    if (!sameInterest && (matches < OTHER_INTEREST_MIN_MATCHES || score < OTHER_INTEREST_MIN_SCORE)) continue;
+    if (sameInterest) score += 1.5;
     if (post.type === "question" || post.type === "discovery") score += 0.75;
     if (!best || score > best.score) best = { id: post.id, body: post.body, score };
   }

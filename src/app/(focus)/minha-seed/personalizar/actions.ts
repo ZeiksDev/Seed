@@ -5,11 +5,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireOnboardedUser } from "@/lib/auth";
+import { SEED_NAME_LIMIT } from "@/lib/mascot";
 import { SEED_CHARACTERS, SEED_COLORS, SEED_PERSONALITIES } from "@/lib/types";
 
 export type SeedFormState = { error?: string; fieldErrors?: Record<string, string> };
 
-const NAME_MAX = 24;
+const NAME_MAX = SEED_NAME_LIMIT;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 const seedSchema = z

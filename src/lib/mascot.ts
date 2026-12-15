@@ -1,6 +1,17 @@
 import type { SeedAccessory, SeedCharacter, SeedColor, SeedEnvironment, SeedPersonality } from "./types";
 
 // Catálogo de personalização da mascote ("A Minha Seed").
+
+/**
+ * Limite do nome da Seed (onboarding, editor e validação no servidor).
+ * Vive aqui (e não no editor, que é "use client") para poder ser usado em Server Components:
+ * valores importados de um módulo cliente chegam ao servidor como referências, não como valores.
+ */
+export const SEED_NAME_LIMIT = 24;
+
+/** Cor inicial do seletor de cor personalizada. */
+export const DEFAULT_CUSTOM_COLOR = "#f2a0b5";
+
 export const CHARACTER_OPTIONS: { value: SeedCharacter; label: string; emoji: string }[] = [
   { value: "seed", label: "Semente", emoji: "🌱" },
   { value: "fox", label: "Raposa", emoji: "🦊" },

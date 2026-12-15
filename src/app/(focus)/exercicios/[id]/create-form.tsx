@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { FileUploader, type UploadedFile } from "@/components/file-uploader";
 import { Button, FormError, textareaClass } from "@/components/ui";
 import { saveResult, type ExerciseFormState } from "./actions";
@@ -19,6 +19,8 @@ export function CreateForm({
   submitLabel: string;
 }) {
   const [state, action, pending] = useActionState<ExerciseFormState, FormData>(saveResult, {});
+  // Controlado: o React 19 repõe campos com defaultValue quando a ação termina, mesmo com erro.
+  const [note, setNote] = useState(initialNote);
 
   return (
     <form action={action} className="space-y-3">
@@ -30,7 +32,8 @@ export function CreateForm({
           name="resultNote"
           rows={5}
           maxLength={2000}
-          defaultValue={initialNote}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
           placeholder="O que fizeste, o que correu bem, o que te surpreendeu…"
           className={textareaClass}
         />

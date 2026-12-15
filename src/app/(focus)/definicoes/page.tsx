@@ -36,7 +36,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <TopBar back="/inicio" title="Definições" />
+      <TopBar back="/inicio" title="Definições" heading />
 
       <Card className="mt-3 flex items-center gap-4">
         <Avatar name={user.name} color={user.avatarColor} size={56} />

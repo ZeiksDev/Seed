@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
+import { addDays, dateKey, startOfDay } from "../format";
 
 // ---------- Desafios "Crescer Juntos" ----------
 // Desafios coletivos de criação. Abertos, sem ranking e sem pressão: participa quem quer,
@@ -104,17 +105,6 @@ export const CHALLENGE_TEMPLATES: ChallengeTemplate[] = [
 const MIN_ACTIVE = 2;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function dateKey(d: Date) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function startOfDay(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
 /** Chave do modelo a partir do slug (`<key>-AAAA-MM-DD`), ou null se não for de um modelo. */
 export function templateKeyOf(slug: string) {
   return CHALLENGE_TEMPLATES.find((t) => slug === t.key || slug.startsWith(`${t.key}-`))?.key ?? null;
@@ -169,6 +159,7 @@ export async function ensureActiveChallenges(now = new Date()) {
     if (!activeKeys.has(t.key)) picks.push(t);
   }
 
+  // Os desafios começam à meia-noite de Lisboa (o servidor pode estar noutro fuso, ex.: UTC).
   const start = startOfDay(now);
   for (const t of picks) {
     const slug = `${t.key}-${dateKey(start)}`;
@@ -183,7 +174,8 @@ export async function ensureActiveChallenges(now = new Date()) {
           emoji: t.emoji,
           interestSlug: t.interestSlug,
           startsAt: start,
-          endsAt: new Date(start.getTime() + t.durationDays * DAY_MS),
+          // Fim exclusivo: meia-noite (em Lisboa) do dia seguinte ao último.
+          endsAt: addDays(start, t.durationDays),
         },
       });
     } catch (e) {

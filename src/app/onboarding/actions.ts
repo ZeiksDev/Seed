@@ -6,7 +6,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { destroySession, requireUser } from "@/lib/auth";
 import { INTERESTS, getInterest, slugifyCustomInterest } from "@/lib/content";
-import { createRoadmap } from "@/lib/services/roadmap";
+import { createRoadmap, planRoadmap } from "@/lib/services/roadmap";
 import { awardMilestone } from "@/lib/services/milestones";
 import { EXPERIENCES, GOALS, SEED_CHARACTERS, SEED_COLORS, SEED_PERSONALITIES, WEEKLY_TIMES } from "@/lib/types";
 import type { Experience } from "@/lib/types";
@@ -132,9 +132,19 @@ export async function completeOnboarding(input: OnboardingInput): Promise<Onboar
       };
       await db.seed.upsert({ where: { userId: user.id }, create: { userId: user.id, ...seedData }, update: seedData });
 
-      for (const item of interests) {
+      // As etapas (que, para interesses personalizados, podem vir da IA) são preparadas em paralelo,
+      // para que vários interesses personalizados não somem esperas; depois cria-se por ordem de escolha.
+      const existing = new Set(
+        (await db.roadmap.findMany({ where: { userId: user.id }, select: { interestSlug: true } })).map((r) => r.interestSlug),
+      );
+      const plans = await Promise.all(
+        interests.map((item) =>
+          existing.has(item.slug) ? undefined : planRoadmap(user.id, item.slug, item.experience, item.customName),
+        ),
+      );
+      for (const [i, item] of interests.entries()) {
         try {
-          await createRoadmap(user.id, item.slug, item.experience, item.customName);
+          await createRoadmap(user.id, item.slug, item.experience, item.customName, plans[i]);
         } catch (e) {
           // Corrida com outro pedido: o percurso já existe.
           if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;

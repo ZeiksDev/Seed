@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { X } from "lucide-react";
-import { FileUploader } from "@/components/file-uploader";
+import { FileUploader, type UploadedFile } from "@/components/file-uploader";
 import { Button, FormError, Label, chipClass, inputClass } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createPost, type FormState } from "../actions";
@@ -27,6 +27,8 @@ export function NewPostForm({
   projectId,
   challengeSlug,
   voltar,
+  initialBody = "",
+  initialUploads = [],
   closeHref,
 }: {
   types: TypeOption[];
@@ -40,11 +42,15 @@ export function NewPostForm({
   projectId: string | null;
   challengeSlug: string | null;
   voltar: string | null;
+  /** Texto inicial (ex.: a nota do resultado de um exercício). */
+  initialBody?: string;
+  /** Ficheiros já anexados (ex.: o resultado de um exercício). */
+  initialUploads?: UploadedFile[];
   closeHref: string;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(createPost, {});
   const [type, setType] = useState(defaultType);
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(() => initialBody.slice(0, BODY_MAX));
   const [interest, setInterest] = useState(defaultInterest);
   const [critique, setCritique] = useState(false);
   const [share, setShare] = useState(defaultShare);
@@ -117,14 +123,15 @@ export function NewPostForm({
           maxLength={BODY_MAX}
           rows={6}
           placeholder={current?.placeholder}
+          aria-describedby="post-body-count"
           className="block w-full resize-none bg-transparent text-[17px] leading-snug text-ink outline-none placeholder:text-muted/70"
         />
-        <div className="mt-2 text-[13px] text-muted" aria-live="polite">
+        <div id="post-body-count" className="mt-2 text-[13px] text-muted">
           {body.length} / {BODY_MAX} caracteres
         </div>
       </div>
 
-      <FileUploader name="uploadIds" max={4} className="mt-4" />
+      <FileUploader name="uploadIds" max={4} initial={initialUploads} className="mt-4" />
 
       {links.map((l) => (
         <div key={l.text} className="mt-4 flex items-start gap-3 rounded-2xl bg-sun px-4 py-3 text-[15px] font-medium leading-snug text-sun-ink">
@@ -157,24 +164,29 @@ export function NewPostForm({
         </div>
       )}
 
-      <div className="mt-5 divide-y divide-line rounded-[var(--radius-card)] bg-white px-4 py-1 shadow-[var(--shadow-card)]">
-        <SwitchRow
-          name="wantsCritique"
-          title="Quero críticas construtivas"
-          description="Ou recebe só apreciação e incentivo."
-          checked={critique}
-          onChange={setCritique}
-        />
-        {group && (
-          <SwitchRow
-            name="shareWithGroup"
-            title="Partilhar com o meu grupo"
-            description={`Crescer Juntos · ${group.memberCount} ${group.memberCount === 1 ? "pessoa" : "pessoas"}`}
-            checked={share}
-            onChange={setShare}
-          />
-        )}
-      </div>
+      {(type !== "question" || group) && (
+        <div className="mt-5 divide-y divide-line rounded-[var(--radius-card)] bg-white px-4 py-1 shadow-[var(--shadow-card)]">
+          {/* Numa pergunta pede-se ajuda e soluções — a escolha entre crítica e incentivo não se aplica */}
+          {type !== "question" && (
+            <SwitchRow
+              name="wantsCritique"
+              title="Quero críticas construtivas"
+              description="Ou recebe só apreciação e incentivo."
+              checked={critique}
+              onChange={setCritique}
+            />
+          )}
+          {group && (
+            <SwitchRow
+              name="shareWithGroup"
+              title="Partilhar com o meu grupo"
+              description={`Crescer Juntos · ${group.memberCount} ${group.memberCount === 1 ? "pessoa" : "pessoas"}`}
+              checked={share}
+              onChange={setShare}
+            />
+          )}
+        </div>
+      )}
 
       <div className="sticky bottom-0 mt-auto bg-gradient-to-t from-cream via-cream to-cream/0 pb-safe pt-6">
         <Button type="submit" disabled={pending}>

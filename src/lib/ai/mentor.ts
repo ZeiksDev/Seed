@@ -279,19 +279,29 @@ export function refusalMessage() {
   return "Hmm, com isso não te consigo ajudar. O meu forte é ajudar-te a criar e a aprender — queres contar-me em que estás a trabalhar?";
 }
 
+/** Como terminou uma resposta em streaming (valor de retorno de streamMentorReply). */
+export type MentorStreamEnd = {
+  /** True só quando o modelo terminou normalmente (sem recusa nem corte por limite de tokens). */
+  complete: boolean;
+  stopReason: string | null;
+};
+
 /**
  * Resposta do mentor em streaming. Produz pedaços de texto; se o modelo recusar,
  * produz STREAM_RESET seguido de uma mensagem gentil. Lança erro se a API falhar.
+ * Devolve (no fim do gerador) como a resposta terminou, para não gastar pistas em respostas
+ * recusadas ou cortadas.
  */
 export async function* streamMentorReply(input: {
   messages: Anthropic.Beta.BetaMessageParam[];
   signal?: AbortSignal;
-}): AsyncGenerator<string> {
+}): AsyncGenerator<string, MentorStreamEnd> {
   const client = getAnthropic();
   const stream = client.beta.messages.stream(
     {
       model: MENTOR_MODEL,
-      max_tokens: 2000,
+      // O pensamento adaptativo conta para este limite; o tamanho da resposta é controlado pelo prompt.
+      max_tokens: 8000,
       betas: [FALLBACK_BETA],
       fallbacks: "default",
       cache_control: { type: "ephemeral" },
@@ -299,7 +309,8 @@ export async function* streamMentorReply(input: {
       system: MENTOR_SYSTEM_PROMPT,
       messages: input.messages,
     },
-    { signal: input.signal },
+    // Uma nova tentativa no máximo: a rota limita a espera pelo primeiro pedaço e passa ao mentor offline.
+    { signal: input.signal, maxRetries: 1 },
   );
 
   for await (const event of stream) {
@@ -314,4 +325,5 @@ export async function* streamMentorReply(input: {
   } else if (final.stop_reason === "max_tokens") {
     yield "…";
   }
+  return { complete: final.stop_reason === "end_turn", stopReason: final.stop_reason ?? null };
 }

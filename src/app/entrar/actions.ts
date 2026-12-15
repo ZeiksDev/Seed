@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { createSession, hashPassword, verifyPassword } from "@/lib/auth";
+import { createSession, hashPassword, loginReturnPath, verifyPassword } from "@/lib/auth";
 import { clientIp, rateLimit, rateLimitMessage, resetRateLimit } from "@/lib/rate-limit";
 
 export type LoginState = { error?: string; email?: string };
@@ -30,19 +30,26 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   }
   const { email, password } = parsed.data;
 
+  // Três limites: por conta (só o email — não pode ser contornado mudando de IP), por IP
+  // (equidade entre clientes atrás de um proxy de confiança) e global (teto que nenhum cabeçalho reinicia).
   const ip = await clientIp();
-  const key = `login:${email}:${ip}`;
-  const perIp = rateLimit(`login-ip:${ip}`, 50, 10 * 60 * 1000);
-  const perAccount = rateLimit(key, 10, 10 * 60 * 1000);
-  if (!perIp.ok || !perAccount.ok) {
-    return { error: rateLimitMessage(Math.max(perIp.retryAfterSec, perAccount.retryAfterSec)), email };
+  const accountKey = `login-account:${email}`;
+  const checks = [
+    rateLimit(accountKey, 10, 15 * 60 * 1000),
+    rateLimit(`login-ip:${ip}`, 50, 10 * 60 * 1000),
+    rateLimit("login-global", 600, 10 * 60 * 1000),
+  ];
+  const blocked = checks.filter((c) => !c.ok);
+  if (blocked.length > 0) {
+    return { error: rateLimitMessage(Math.max(...blocked.map((c) => c.retryAfterSec))), email };
   }
 
   const user = await db.user.findUnique({ where: { email } });
   const valid = user ? await verifyPassword(password, user.passwordHash) : (await verifyPassword(password, await getDummyHash()), false);
   if (!user || !valid) return { error: INVALID, email };
 
-  resetRateLimit(key);
+  resetRateLimit(accountKey);
   await createSession(user.id);
-  redirect(user.onboardedAt ? "/" : "/onboarding");
+  // Volta à página que a pessoa tinha pedido (ex.: um link partilhado na comunidade).
+  redirect(user.onboardedAt ? (loginReturnPath(formData.get("voltar")) ?? "/") : "/onboarding");
 }

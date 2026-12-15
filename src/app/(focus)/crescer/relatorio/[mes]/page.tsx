@@ -8,7 +8,7 @@ import { MascotBubble } from "@/components/mascot-bubble";
 import { Badge, Card, SectionTitle, TopBar } from "@/components/ui";
 import { requireOnboardedUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatDate, formatMonthYear } from "@/lib/format";
+import { formatDate, formatMonthYear, monthStart, startOfMonth } from "@/lib/format";
 import { POST_TYPE_META } from "@/lib/services/community";
 import { getMonthlyReport, interestResolver, monthParam, monthlySummaryLine, parseMonthParam } from "@/lib/services/growth";
 import { getSeedProfile } from "@/lib/services/seed";
@@ -19,7 +19,7 @@ export async function generateMetadata(props: PageProps<"/crescer/relatorio/[mes
   const { mes } = await props.params;
   const parsed = parseMonthParam(mes);
   if (!parsed) return { title: "Relatório mensal" };
-  return { title: `Relatório de ${formatMonthYear(new Date(parsed.year, parsed.month - 1, 1))}` };
+  return { title: `Relatório de ${formatMonthYear(monthStart(parsed.year, parsed.month))}` };
 }
 
 function plural(n: number, one: string, many: string) {
@@ -32,10 +32,10 @@ export default async function RelatorioPage(props: PageProps<"/crescer/relatorio
   const parsed = parseMonthParam(mes);
   if (!parsed) notFound();
 
-  const now = new Date();
-  const start = new Date(parsed.year, parsed.month - 1, 1);
-  const firstMonth = new Date(user.createdAt.getFullYear(), user.createdAt.getMonth(), 1);
-  const currentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  // Meses no calendário de Lisboa (o servidor corre em UTC).
+  const start = monthStart(parsed.year, parsed.month);
+  const firstMonth = startOfMonth(user.createdAt);
+  const currentMonth = startOfMonth(new Date());
   if (start > currentMonth || start < firstMonth) notFound();
 
   const [report, profile, interestOf] = await Promise.all([
@@ -44,8 +44,8 @@ export default async function RelatorioPage(props: PageProps<"/crescer/relatorio
     interestResolver(user.id),
   ]);
 
-  const prev = new Date(parsed.year, parsed.month - 2, 1);
-  const next = new Date(parsed.year, parsed.month, 1);
+  const prev = monthStart(parsed.year, parsed.month - 1);
+  const next = monthStart(parsed.year, parsed.month + 1);
   const hasPrev = prev >= firstMonth;
   const hasNext = next <= currentMonth;
   const isCurrent = start.getTime() === currentMonth.getTime();

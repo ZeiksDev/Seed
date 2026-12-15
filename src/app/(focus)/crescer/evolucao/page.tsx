@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ButtonLink, Card, EmptyState, SectionTitle, TopBar } from "@/components/ui";
 import { requireOnboardedUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { formatMonthYear } from "@/lib/format";
+import { TIME_ZONE, formatMonthYear, monthStart } from "@/lib/format";
 import { getGrowthSummary, interestResolver, monthParam, type GrowthSummary } from "@/lib/services/growth";
 import { CreationTile, StatTiles, Timeline, creationCaptions, focusRing } from "@/app/(app)/crescer/_components/evolution";
 
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "A tua evolução" };
 const TIMELINE_LIMIT = 40;
 
 function monthName(date: Date) {
-  return new Intl.DateTimeFormat("pt-PT", { month: "long" }).format(date).toLowerCase();
+  return new Intl.DateTimeFormat("pt-PT", { month: "long", timeZone: TIME_ZONE }).format(date).toLowerCase();
 }
 
 export default async function EvolucaoPage() {
@@ -162,7 +162,7 @@ function Yearly({ yearly }: { yearly: NonNullable<GrowthSummary["yearly"]> }) {
     { value: yearly.posts, one: "partilha", many: "partilhas" },
     { value: yearly.peopleHelped, one: "pessoa ajudada", many: "pessoas ajudadas" },
   ].filter((s) => s.value > 0);
-  const busiest = yearly.busiestMonth ? new Date(yearly.busiestMonth.year, yearly.busiestMonth.month - 1, 1) : null;
+  const busiest = yearly.busiestMonth ? monthStart(yearly.busiestMonth.year, yearly.busiestMonth.month) : null;
 
   return (
     <section aria-labelledby="retrospetiva-titulo">

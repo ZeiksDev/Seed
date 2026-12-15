@@ -47,9 +47,13 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   }
   const { name, email, password } = parsed.data;
 
+  // Por IP (com proxy de confiança) e um teto global que não depende de cabeçalhos do cliente.
   const ip = await clientIp();
-  const limit = rateLimit(`register-ip:${ip}`, 10, 60 * 60 * 1000);
-  if (!limit.ok) return { error: rateLimitMessage(limit.retryAfterSec), values };
+  const perIp = rateLimit(`register-ip:${ip}`, 10, 60 * 60 * 1000);
+  const overall = rateLimit("register-global", 200, 60 * 60 * 1000);
+  if (!perIp.ok || !overall.ok) {
+    return { error: rateLimitMessage(Math.max(perIp.retryAfterSec, overall.retryAfterSec)), values };
+  }
 
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) return { fieldErrors: { email: DUPLICATE }, values };

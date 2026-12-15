@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
 import { getSeedProfile } from "@/lib/services/seed";
-import { describeAIError, isAIEnabled } from "@/lib/ai/client";
+import { MENTOR_FIRST_CHUNK_MS, describeAIError, isAIEnabled } from "@/lib/ai/client";
 import {
   buildMentorContext,
   buildMessages,
@@ -13,6 +13,7 @@ import {
   planHint,
   streamMentorReply,
   type HistoryMessage,
+  type MentorStreamEnd,
 } from "@/lib/ai/mentor";
 import { offlineMentorReply } from "@/lib/ai/offline";
 import {
@@ -152,7 +153,7 @@ export async function POST(request: Request) {
 
   let mode: MentorMode = "offline";
   let firstChunk = "";
-  let iterator: AsyncIterator<string> | null = null;
+  let iterator: AsyncIterator<string, MentorStreamEnd> | null = null;
 
   if (isAIEnabled()) {
     const messages = buildMessages(
@@ -162,7 +163,17 @@ export async function POST(request: Request) {
     );
     try {
       iterator = streamMentorReply({ messages, signal: abort.signal })[Symbol.asyncIterator]();
-      const first = await iterator.next();
+      // Não deixamos a pessoa minutos a olhar para os três pontinhos: sem primeiro pedaço a tempo,
+      // cancela o pedido à API e responde o mentor offline.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<"timeout">((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), MENTOR_FIRST_CHUNK_MS);
+      });
+      const first = await Promise.race([iterator.next(), timeout]).finally(() => clearTimeout(timer));
+      if (first === "timeout") {
+        abort.abort();
+        throw new Error(`sem resposta em ${MENTOR_FIRST_CHUNK_MS / 1000} s`);
+      }
       if (first.done) throw new Error("resposta vazia");
       firstChunk = first.value;
       mode = "ai";
@@ -192,18 +203,30 @@ export async function POST(request: Request) {
         }
       };
 
+      // A pista só fica gasta se a resposta chegou inteira (offline conta sempre).
+      let countsAsHint = true;
       send(firstChunk);
       if (iterator) {
         try {
           for (;;) {
             const next = await iterator.next();
-            if (next.done) break;
+            if (next.done) {
+              countsAsHint = next.value.complete;
+              // Cortada pelo limite sem nada de útil: responde o mentor offline (essa resposta é inteira)
+              if (next.value.stopReason === "max_tokens" && !text.replace(/…$/, "").trim()) {
+                send(STREAM_RESET_OFFLINE + (await offline()));
+                countsAsHint = true;
+              }
+              break;
+            }
             send(next.value);
           }
         } catch (error) {
+          countsAsHint = false;
           if (!abort.signal.aborted) {
             console.error(`[seed:mentor] Falha a meio da resposta: ${describeAIError(error)}`);
             send(STREAM_RESET_OFFLINE + (await offline()));
+            countsAsHint = true;
           }
         }
       }
@@ -211,7 +234,12 @@ export async function POST(request: Request) {
       const content = text.trim();
       if (content) {
         await db.mentorMessage.create({
-          data: { conversationId: conversationRef, role: "assistant", content, hintLevel: plan.hintLevel },
+          data: {
+            conversationId: conversationRef,
+            role: "assistant",
+            content,
+            hintLevel: countsAsHint ? plan.hintLevel : null,
+          },
         });
         await db.mentorConversation.update({ where: { id: conversationRef }, data: { updatedAt: new Date() } });
       }

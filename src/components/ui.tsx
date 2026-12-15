@@ -145,11 +145,13 @@ export function BackButton({ href, label = "Voltar" }: { href: string; label?: s
   );
 }
 
-export function TopBar({ back, title, right }: { back?: string; title?: ReactNode; right?: ReactNode }) {
+/** Barra de topo dos ecrãs de foco. Com `heading`, o título é o <h1> do ecrã (quando não há PageTitle). */
+export function TopBar({ back, title, right, heading }: { back?: string; title?: ReactNode; right?: ReactNode; heading?: boolean }) {
+  const TitleTag = heading ? "h1" : "div";
   return (
     <div className="flex items-center gap-3 pt-4 pb-2">
       {back && <BackButton href={back} />}
-      {title && <div className="flex-1 min-w-0 text-[15px] font-semibold text-muted truncate">{title}</div>}
+      {title && <TitleTag className="flex-1 min-w-0 text-[15px] font-semibold text-muted truncate">{title}</TitleTag>}
       {!title && <div className="flex-1" />}
       {right}
     </div>
@@ -188,12 +190,32 @@ export const inputClass =
 export const textareaClass =
   "w-full rounded-2xl border border-line bg-white p-4 text-[16px] text-ink placeholder:text-muted/70 outline-none focus:border-leaf focus:ring-2 focus:ring-leaf/20 resize-none";
 
-export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
+/**
+ * Campo com rótulo. Por omissão o <label> envolve o controlo. Com `htmlFor`, o rótulo fica separado
+ * e aponta para o `id` do controlo — usa isto quando o campo tem outros botões dentro (ex.: mostrar
+ * palavra-passe), para que o texto desses botões não entre no nome acessível do campo.
+ */
+export function Field({ label, error, children, htmlFor }: { label: string; error?: string; children: ReactNode; htmlFor?: string }) {
+  const labelText = <span className="block text-[15px] font-semibold text-ink-soft mb-1.5">{label}</span>;
+  const errorText = error && (
+    <span id={htmlFor ? `${htmlFor}-erro` : undefined} className="block mt-1.5 text-sm text-red-700">
+      {error}
+    </span>
+  );
+  if (htmlFor) {
+    return (
+      <div className="block mb-4">
+        <label htmlFor={htmlFor}>{labelText}</label>
+        {children}
+        {errorText}
+      </div>
+    );
+  }
   return (
     <label className="block mb-4">
-      <span className="block text-[15px] font-semibold text-ink-soft mb-1.5">{label}</span>
+      {labelText}
       {children}
-      {error && <span className="block mt-1.5 text-sm text-red-700">{error}</span>}
+      {errorText}
     </label>
   );
 }

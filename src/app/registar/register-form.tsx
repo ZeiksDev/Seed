@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { Field, FormError, inputClass } from "@/components/ui";
-import { PasswordInput, SubmitButton } from "../entrar/form-parts";
+import { PasswordField, SubmitButton } from "../entrar/form-parts";
 import { register, type RegisterState } from "./actions";
 
 export function RegisterForm() {
@@ -38,27 +38,25 @@ export function RegisterForm() {
           className={inputClass}
         />
       </Field>
-      <Field label="Palavra-passe" error={errors.password}>
-        <PasswordInput
-          name="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-          maxLength={200}
-          placeholder="Pelo menos 8 caracteres"
-          aria-invalid={!!errors.password}
-        />
-      </Field>
-      <Field label="Confirmar palavra-passe" error={errors.confirm}>
-        <PasswordInput
-          name="confirm"
-          autoComplete="new-password"
-          required
-          maxLength={200}
-          placeholder="Repete a palavra-passe"
-          aria-invalid={!!errors.confirm}
-        />
-      </Field>
+      <PasswordField
+        label="Palavra-passe"
+        error={errors.password}
+        name="password"
+        autoComplete="new-password"
+        required
+        minLength={8}
+        maxLength={200}
+        placeholder="Pelo menos 8 caracteres"
+      />
+      <PasswordField
+        label="Confirmar palavra-passe"
+        error={errors.confirm}
+        name="confirm"
+        autoComplete="new-password"
+        required
+        maxLength={200}
+        placeholder="Repete a palavra-passe"
+      />
       <SubmitButton pendingText="A criar a tua conta…" className="mt-2">
         Criar conta
       </SubmitButton>

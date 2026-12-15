@@ -44,12 +44,37 @@ export function resetRateLimit(key: string) {
   buckets.delete(key);
 }
 
-/** IP do cliente a partir dos cabeçalhos do pedido (melhor esforço). */
+/**
+ * Número de proxies de confiança à frente da app (env `TRUST_PROXY`: "1", "2"… ou "true" = 1).
+ * Só nesse caso lemos `X-Forwarded-For`; caso contrário o valor pode ter sido escrito pelo cliente.
+ */
+function trustedProxyHops() {
+  const raw = (process.env.TRUST_PROXY ?? "").trim().toLowerCase();
+  if (raw === "true" || raw === "yes") return 1;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 10) : 0;
+}
+
+/**
+ * IP do cliente para limitar pedidos (melhor esforço).
+ *
+ * - Com `TRUST_PROXY=N`: usa a entrada de `X-Forwarded-For` acrescentada pelo proxy mais exterior
+ *   de confiança (a N-ésima a contar da direita). As entradas à esquerda vêm do cliente e são ignoradas.
+ * - Sem proxy: o Next só preenche `X-Forwarded-For` com o endereço do socket quando o cabeçalho
+ *   não vem no pedido, por isso um cliente pode falsificá-lo. Usamos a entrada mais à direita, mas
+ *   este valor NUNCA deve ser a única proteção: os limites por conta e os limites globais
+ *   (ver `entrar/actions.ts` e `registar/actions.ts`) não dependem do IP.
+ */
 export async function clientIp() {
   const h = await headers();
-  const forwarded = h.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]!.trim() || "desconhecido";
-  return h.get("x-real-ip")?.trim() || "desconhecido";
+  const hops = trustedProxyHops();
+  const forwarded = (h.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (forwarded.length === 0) return "desconhecido";
+  if (hops > 0) return forwarded[Math.max(0, forwarded.length - hops)]!.slice(0, 64);
+  return forwarded[forwarded.length - 1]!.slice(0, 64);
 }
 
 /** Mensagem pt-PT para quando o limite foi atingido. */

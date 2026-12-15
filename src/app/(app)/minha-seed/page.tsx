@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { getSeedProfile } from "@/lib/services/seed";
 import { characterLabel, personalityLabel } from "@/lib/mascot";
 import { memoryLine } from "@/lib/seed-voice";
-import { monthsBetween } from "@/lib/format";
+import { TIME_ZONE, calendarParts, monthsBetween } from "@/lib/format";
 import { SEED_ACCESSORIES, SEED_ENVIRONMENTS, isOneOf } from "@/lib/types";
 import { SeedHome } from "./seed-home";
 import { SeedGarden } from "./seed-garden";
@@ -15,8 +15,9 @@ export const metadata: Metadata = { title: "A Minha Seed" };
 
 /** "março" ou, se não for deste ano, "março de 2025". */
 function sinceLabel(date: Date, now = new Date()) {
-  const month = new Intl.DateTimeFormat("pt-PT", { month: "long" }).format(date).toLowerCase();
-  return date.getFullYear() === now.getFullYear() ? month : `${month} de ${date.getFullYear()}`;
+  const month = new Intl.DateTimeFormat("pt-PT", { month: "long", timeZone: TIME_ZONE }).format(date).toLowerCase();
+  const year = calendarParts(date).year;
+  return year === calendarParts(now).year ? month : `${month} de ${year}`;
 }
 
 export default async function MinhaSeedPage() {

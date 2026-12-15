@@ -10,7 +10,10 @@ Visão do produto: `docs/visao.txt`. Protótipo Figma (16 ecrãs, ordem do PDF):
   - `params`/`searchParams` são **Promises**: `export default async function Page(props: PageProps<"/exercicios/[id]">) { const { id } = await props.params }`.
   - Tipos globais gerados: `PageProps<"/rota">`, `LayoutProps<"/rota">`, `RouteContext<"/api/rota">` (corre `npx next typegen` depois de criares rotas novas).
   - `cacheComponents` está **desligado** → páginas que leem cookies são dinâmicas, sem `"use cache"`.
-  - `middleware` chama-se agora `proxy` (não usamos).
+  - `middleware` chama-se agora `proxy`. `src/proxy.ts` só passa o caminho pedido (`x-seed-path`) para `requireUser()`
+    poder mandar para `/entrar?voltar=…`; a autenticação continua a ser feita no servidor (layouts/ações).
+  - Limites de tentativas (`@/lib/rate-limit`): o IP só vem de `X-Forwarded-For` com `TRUST_PROXY=<n.º de proxies>`;
+    os limites por conta e globais não dependem do IP.
 - **Prisma 6 + SQLite** (`prisma/schema.prisma`). Campos “enum” são `String` validados com as listas de `src/lib/types.ts`;
   JSON guardado em `String` (usa `parseJson`).
 - **Auth própria**: `src/lib/auth.ts` (bcrypt + sessões em BD, cookie httpOnly). `requireUser()`, `requireOnboardedUser()`,
@@ -38,7 +41,8 @@ Visão do produto: `docs/visao.txt`. Protótipo Figma (16 ecrãs, ordem do PDF):
 - `@/lib/services/seed` — `getSeedProfile(userId)` → `{ seed, accessories, mascot }` (props prontas para `<Mascot/>`).
 - `@/lib/seed-voice` — frases da mascote por personalidade (`homePrompt`, `celebrateLine`, `returnLine`, `memoryLine`…).
 - `@/lib/mascot` — opções de personalização (personagem, cor, personalidade, acessórios, ambiente).
-- `@/lib/uploads` — `saveUpload(userId, file)`, `uploadUrl(id)`, `uploadKind(mime)`.
+- `@/lib/uploads` — `saveUpload(userId, file)`, `uploadUrl(id)`, `uploadKind(mime)`, `normalizeMime`, `canViewUpload`. Tipos aceites numa lista fechada
+  (sem SVG); `/api/files` só mostra imagens raster/áudio/vídeo (o resto é descarregado) e envia CSP `sandbox`.
 - `@/lib/format` — datas pt-PT (`formatLongDate`, `timeAgo`, `formatMonthYear`…), `firstName`, `formatCount`.
 - `@/components/ui` — `Button`, `ButtonLink`, `buttonClass`, `Chip`, `chipClass`, `Card` (tints: white/sun/lilac/sky/peach/leaf/pink/teal/green),
   `Badge`, `ProgressBar`, `BackButton`, `TopBar`, `PageTitle`, `SectionTitle`, `Label`, `Eyebrow`, `inputClass`, `textareaClass`, `Field`,

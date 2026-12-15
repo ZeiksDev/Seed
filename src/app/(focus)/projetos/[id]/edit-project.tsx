@@ -21,6 +21,18 @@ export function EditProject({
   const [state, action, pending] = useActionState<ProjectFormState, FormData>(updateProject, {});
   const [open, setOpen] = useState(false);
   const [savedAt, setSavedAt] = useState<number | undefined>(undefined);
+  // Campos controlados: o React 19 repõe campos com defaultValue quando a ação termina, mesmo com erro.
+  const [titleValue, setTitleValue] = useState(title);
+  const [descriptionValue, setDescriptionValue] = useState(description);
+  const [removeCover, setRemoveCover] = useState(false);
+
+  function openEditor() {
+    // Cada vez que abre, parte dos valores guardados.
+    setTitleValue(title);
+    setDescriptionValue(description);
+    setRemoveCover(false);
+    setOpen(true);
+  }
 
   if (state.ok && state.at !== savedAt) {
     setSavedAt(state.at);
@@ -29,7 +41,7 @@ export function EditProject({
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className={buttonClass("secondary", "sm")}>
+      <button type="button" onClick={openEditor} className={buttonClass("secondary", "sm")}>
         ✏️ Editar
       </button>
     );
@@ -40,17 +52,37 @@ export function EditProject({
       <input type="hidden" name="projectId" value={projectId} />
       <FormError message={state.ok ? null : state.error} />
       <Field label="Título">
-        <input name="title" required maxLength={PROJECT_TITLE_MAX} defaultValue={title} className={inputClass} />
+        <input
+          name="title"
+          required
+          maxLength={PROJECT_TITLE_MAX}
+          value={titleValue}
+          onChange={(e) => setTitleValue(e.target.value)}
+          className={inputClass}
+        />
       </Field>
       <Field label="Sobre o projeto">
-        <textarea name="description" rows={5} maxLength={PROJECT_DESCRIPTION_MAX} defaultValue={description} className={textareaClass} />
+        <textarea
+          name="description"
+          rows={5}
+          maxLength={PROJECT_DESCRIPTION_MAX}
+          value={descriptionValue}
+          onChange={(e) => setDescriptionValue(e.target.value)}
+          className={textareaClass}
+        />
       </Field>
       <div className="mb-4">
         <span className="mb-1.5 block text-[15px] font-semibold text-ink-soft">{hasCover ? "Trocar a capa" : "Capa"}</span>
         <FileUploader name="coverUploadId" max={1} accept="image/*" label="+ Escolher imagem de capa" />
         {hasCover && (
           <label className="mt-2 flex items-center gap-2 text-[14px] text-ink-soft">
-            <input type="checkbox" name="removeCover" className="size-4 accent-leaf" />
+            <input
+              type="checkbox"
+              name="removeCover"
+              checked={removeCover}
+              onChange={(e) => setRemoveCover(e.target.checked)}
+              className="size-4 accent-leaf"
+            />
             Remover a capa atual
           </label>
         )}
