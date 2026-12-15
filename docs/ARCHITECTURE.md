@@ -43,6 +43,8 @@ Visão do produto: `docs/visao.txt`. Protótipo Figma (16 ecrãs, ordem do PDF):
 - `@/components/ui` — `Button`, `ButtonLink`, `buttonClass`, `Chip`, `chipClass`, `Card` (tints: white/sun/lilac/sky/peach/leaf/pink/teal/green),
   `Badge`, `ProgressBar`, `BackButton`, `TopBar`, `PageTitle`, `SectionTitle`, `Label`, `Eyebrow`, `inputClass`, `textareaClass`, `Field`,
   `FormError`, `Avatar`, `EmptyState`, `tintClass`.
+- `@/components/file-uploader` (`<FileUploader name="uploadIds" max={4}/>` dentro de um form → inputs escondidos com IDs; cliente),
+  `@/components/attachment-view` (`<AttachmentView upload={...}/>`; servidor).
 - `@/components/mascot` (`<Mascot character color customColor accessories mood size animated/>`), `@/components/mascot-bubble`.
 
 ## Convenções
