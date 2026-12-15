@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "../db";
+import { getInterest } from "../content";
 import type { RelatedPost } from "./shared";
 
 // Liga o mentor à comunidade: encontra uma publicação recente sobre o mesmo tema.
@@ -25,7 +26,9 @@ const STOPWORDS = new Set(
     "perceber percebo percebi entender entendo saber sei sabes conseguir consegui consigo ajuda ajudar ajudas preciso precisava " +
     "gostava gosto gostei ideia ideias forma maneira jeito melhor melhores primeiro primeira começo fazer fazes fiz feito " +
     "experimentar experimentei dica dicas pista pistas exemplo exemplos dúvida duvida duvidas problema problemas hoje ontem " +
-    "querer quer queres vez vezes tipo"
+    "querer quer queres vez vezes tipo " +
+    // Vocabulário da própria app: aparece em publicações de qualquer interesse.
+    "projeto projetos exercicio exercicios exercício exercícios"
   )
     .split(/\s+/)
     .filter(Boolean),
@@ -53,7 +56,33 @@ export function excerpt(body: string, max = 90) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/** Mínimos para sugerir uma publicação de outro interesse (ou quando não sabemos o interesse). */
+/**
+ * Vocabulário de base de cada interesse: aparece em quase todas as publicações desse interesse
+ * (“fotografia”, “escrever”, “desenho”…), por isso não diz nada sobre o tema concreto da conversa.
+ * Junta-se o nome do interesse (também para interesses personalizados, ex.: “Cerâmica”).
+ */
+const INTEREST_GENERIC_WORDS: Record<string, string> = {
+  "digital-art": "arte digital desenho desenhar desenhei desenhos ilustracao ilustrar",
+  "music-production": "musica musicas produzir producao produtor som sons faixa faixas",
+  programming: "programar programacao programa codigo codigos programador",
+  "3d-modelling": "modelar modelacao modelo modelos modelei",
+  photography: "fotografia fotografias fotografar fotografei fotografo foto fotos",
+  "video-editing": "video videos editar edicao editei montagem",
+  "game-development": "jogo jogos desenvolver desenvolvimento",
+  woodworking: "madeira marcenaria",
+  writing: "escrever escrita escrevi escreve texto textos",
+};
+
+function genericStems(interestSlug: string) {
+  return keywords(`${getInterest(interestSlug).name} ${INTEREST_GENERIC_WORDS[interestSlug] ?? ""}`);
+}
+
+/**
+ * Mínimos para sugerir uma publicação. Mesmo dentro do interesse, uma só palavra em comum não chega
+ * (duas publicações de fotografia partilham quase sempre “fotografia”); fora dele é preciso mais.
+ */
+const SAME_INTEREST_MIN_MATCHES = 2;
+const SAME_INTEREST_MIN_SCORE = 2;
 const OTHER_INTEREST_MIN_MATCHES = 2;
 const OTHER_INTEREST_MIN_SCORE = 3;
 
@@ -67,7 +96,8 @@ export async function findRelatedPost(
   options: { excludeAuthorId?: string } = {},
 ): Promise<RelatedPost | null> {
   const query = keywords(text);
-  if (query.size === 0) return null;
+  if (interestSlug) for (const stem of genericStems(interestSlug)) query.delete(stem);
+  if (query.size < SAME_INTEREST_MIN_MATCHES) return null;
 
   const posts = await db.post.findMany({
     where: options.excludeAuthorId ? { authorId: { not: options.excludeAuthorId } } : undefined,
@@ -87,11 +117,13 @@ export async function findRelatedPost(
         matches += 1;
       }
     }
-    if (matches === 0 || score < 1.5) continue;
-    // Uma só palavra em comum chega dentro do mesmo interesse; fora dele é preciso mais coincidência
-    // (senão "começar a desenhar" acaba a sugerir uma publicação de programação).
+    // Fora do interesse é preciso mais coincidência (senão "começar a desenhar" acaba a sugerir uma
+    // publicação de programação).
     const sameInterest = Boolean(interestSlug) && post.interestSlug === interestSlug;
-    if (!sameInterest && (matches < OTHER_INTEREST_MIN_MATCHES || score < OTHER_INTEREST_MIN_SCORE)) continue;
+    const [minMatches, minScore] = sameInterest
+      ? [SAME_INTEREST_MIN_MATCHES, SAME_INTEREST_MIN_SCORE]
+      : [OTHER_INTEREST_MIN_MATCHES, OTHER_INTEREST_MIN_SCORE];
+    if (matches < minMatches || score < minScore) continue;
     if (sameInterest) score += 1.5;
     if (post.type === "question" || post.type === "discovery") score += 0.75;
     if (!best || score > best.score) best = { id: post.id, body: post.body, score };

@@ -45,9 +45,19 @@ export function ButtonLink({
 }
 
 // ---------- Chips (pills selecionáveis) ----------
-export function chipClass(selected: boolean, className?: string) {
+// O tamanho é uma variante (e não classes extra em `className`): `cn()` só junta classes, por isso
+// passar `h-9` ao lado de `h-11` não garante qual ganha — depende da ordem no CSS do Tailwind.
+type ChipSize = "lg" | "md" | "sm";
+const chipSizes: Record<ChipSize, string> = {
+  lg: "h-11 px-4 text-[15px]",
+  md: "h-10 px-3.5 text-[14px]",
+  sm: "h-9 px-2.5 text-[14px]",
+};
+
+export function chipClass(selected: boolean, className?: string, { size = "lg" }: { size?: ChipSize } = {}) {
   return cn(
-    "inline-flex items-center gap-1.5 rounded-full border px-4 h-11 text-[15px] font-medium transition select-none",
+    "inline-flex items-center gap-1.5 rounded-full border font-medium transition select-none",
+    chipSizes[size],
     selected ? "bg-leaf border-leaf text-white" : "bg-white border-line text-ink hover:border-leaf/40",
     className,
   );

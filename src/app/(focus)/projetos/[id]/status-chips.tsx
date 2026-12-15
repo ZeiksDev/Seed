@@ -43,7 +43,7 @@ export function StatusChips({ projectId, status }: { projectId: string; status: 
               aria-pressed={selected}
               disabled={pending && !selected}
               onClick={() => choose(o.value)}
-              className={chipClass(selected, "h-10 px-3.5 text-[14px] disabled:opacity-60")}
+              className={chipClass(selected, "disabled:opacity-60", { size: "md" })}
             >
               <span aria-hidden>{o.emoji}</span> {o.label}
             </button>

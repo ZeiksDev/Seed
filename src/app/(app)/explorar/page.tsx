@@ -95,7 +95,7 @@ async function Discover({ userId }: { userId: string }) {
         <SectionTitle>
           <span id="descobrir">{toDiscover.length > 0 ? "Interesses para descobrir" : "Todos os interesses"}</span>
         </SectionTitle>
-        <ul className="no-scrollbar -mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1">
+        <ul className="no-scrollbar -mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-1">
           {(toDiscover.length > 0 ? toDiscover : INTERESTS).map((i) => {
             const n = counts.get(i.slug) ?? 0;
             return (

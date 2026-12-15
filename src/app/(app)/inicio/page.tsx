@@ -46,7 +46,7 @@ export default async function HomePage() {
 
   const community = await getCommunitySummary(
     user.id,
-    interests.map((i) => i.interestSlug),
+    interests,
     unread,
   );
   const group = (primary && groups.find((g) => g.interestSlug === primary.interestSlug)) ?? groups[0] ?? null;
@@ -132,7 +132,7 @@ export default async function HomePage() {
           className={cn("block rounded-[var(--radius-card)] bg-lilac p-4 transition hover:brightness-[0.98]", focusRing)}
         >
           <div className="text-[15px] font-bold text-ink">
-            <span aria-hidden>💡</span> Dica do {seedName}
+            <span aria-hidden>💡</span> Dica de {seedName}
           </div>
           <p className="mt-1.5 line-clamp-5 text-[15px] leading-snug text-ink-soft">{tipFor(primary)}</p>
         </Link>

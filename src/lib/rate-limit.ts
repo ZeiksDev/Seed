@@ -55,15 +55,22 @@ function trustedProxyHops() {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 10) : 0;
 }
 
+/** Nome do cabeçalho interno com o endereço do socket (ver `@/lib/peer-address`, instalado em `src/instrumentation.ts`). */
+function peerHeaderName() {
+  return (globalThis as unknown as { seedPeerHeader?: string }).seedPeerHeader;
+}
+
 /**
- * IP do cliente para limitar pedidos (melhor esforço).
+ * IP do cliente para limitar pedidos.
  *
- * - Com `TRUST_PROXY=N`: usa a entrada de `X-Forwarded-For` acrescentada pelo proxy mais exterior
- *   de confiança (a N-ésima a contar da direita). As entradas à esquerda vêm do cliente e são ignoradas.
- * - Sem proxy: o Next só preenche `X-Forwarded-For` com o endereço do socket quando o cabeçalho
- *   não vem no pedido, por isso um cliente pode falsificá-lo. Usamos a entrada mais à direita, mas
- *   este valor NUNCA deve ser a única proteção: os limites por conta e os limites globais
- *   (ver `entrar/actions.ts` e `registar/actions.ts`) não dependem do IP.
+ * - Base: o endereço do socket (quem abriu a ligação), copiado para um cabeçalho interno que o cliente
+ *   não consegue escrever. Sem proxy, é este o IP usado — `X-Forwarded-For` é ignorado, porque vem do cliente.
+ * - Com `TRUST_PROXY=N`: o socket é o proxy mais interior; a cadeia `X-Forwarded-For + socket` é lida da
+ *   direita e usamos a entrada acrescentada pelo proxy de confiança mais exterior. As entradas à esquerda
+ *   vêm do cliente e são ignoradas.
+ * - Só se o endereço do socket não estiver disponível (pedidos no arranque, antes de `register()`) é que
+ *   recorremos à entrada mais à direita de `X-Forwarded-For`, que o Next preenche com o socket quando o
+ *   cliente não a envia.
  */
 export async function clientIp() {
   const h = await headers();
@@ -72,9 +79,28 @@ export async function clientIp() {
     .split(",")
     .map((part) => part.trim())
     .filter(Boolean);
+  const header = peerHeaderName();
+  const peer = header ? h.get(header)?.trim() : undefined;
+
+  if (peer) {
+    if (hops === 0) return peer.slice(0, 64);
+    const chain = [...forwarded, peer];
+    return chain[Math.max(0, chain.length - 1 - hops)]!.slice(0, 64);
+  }
   if (forwarded.length === 0) return "desconhecido";
   if (hops > 0) return forwarded[Math.max(0, forwarded.length - hops)]!.slice(0, 64);
   return forwarded[forwarded.length - 1]!.slice(0, 64);
+}
+
+/**
+ * Limite "suave" para tetos partilhados por todos (ex.: falhas de login no servidor inteiro).
+ * Conta a tentativa e, acima do limite, ATRASA a resposta em vez de a recusar: um cliente sozinho
+ * não consegue bloquear os outros gastando o teto, apenas os torna (e se torna) um pouco mais lentos.
+ */
+export async function slowDownWhenOver(key: string, limit: number, windowMs: number, delayMs = 2000) {
+  const result = rateLimit(key, limit, windowMs);
+  if (result.ok) return;
+  await new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
 /** Mensagem pt-PT para quando o limite foi atingido. */

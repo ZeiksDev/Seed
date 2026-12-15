@@ -212,7 +212,7 @@ export function MentorChat({ conversationId, isExercise, exerciseTitle, initialM
               disabled={busy}
               onClick={() => void send({ action })}
               // Compactos (como no ecrã 09): duas pistas por linha a 390px, para sobrar espaço para a conversa
-              className={chipClass(false, "h-9 whitespace-nowrap px-2.5 text-[14px] font-semibold disabled:opacity-50")}
+              className={chipClass(false, "whitespace-nowrap font-semibold disabled:opacity-50", { size: "sm" })}
             >
               {MENTOR_ACTION_LABELS[action]}
             </button>

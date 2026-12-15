@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { createSession, hashPassword } from "@/lib/auth";
-import { clientIp, rateLimit, rateLimitMessage } from "@/lib/rate-limit";
+import { clientIp, rateLimit, rateLimitMessage, slowDownWhenOver } from "@/lib/rate-limit";
 
 export type RegisterField = "name" | "email" | "password" | "confirm";
 export type RegisterState = {
@@ -47,13 +47,12 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   }
   const { name, email, password } = parsed.data;
 
-  // Por IP (com proxy de confiança) e um teto global que não depende de cabeçalhos do cliente.
+  // Por IP (endereço do socket, ou o do proxy de confiança — o cliente não o consegue falsificar).
+  // O teto global não recusa ninguém (podia ser esgotado por um só cliente): acima dele, só atrasa.
   const ip = await clientIp();
   const perIp = rateLimit(`register-ip:${ip}`, 10, 60 * 60 * 1000);
-  const overall = rateLimit("register-global", 200, 60 * 60 * 1000);
-  if (!perIp.ok || !overall.ok) {
-    return { error: rateLimitMessage(Math.max(perIp.retryAfterSec, overall.retryAfterSec)), values };
-  }
+  if (!perIp.ok) return { error: rateLimitMessage(perIp.retryAfterSec), values };
+  await slowDownWhenOver("register-global", 200, 60 * 60 * 1000);
 
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) return { fieldErrors: { email: DUPLICATE }, values };

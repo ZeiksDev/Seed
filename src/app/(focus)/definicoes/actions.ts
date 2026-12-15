@@ -108,8 +108,10 @@ export async function addInterest(_prev: SettingsState, formData: FormData): Pro
   if (data.mode === "catalog") {
     slug = data.slug;
   } else {
-    const match = INTERESTS.find((i) => i.name.toLocaleLowerCase("pt-PT") === data.name.toLocaleLowerCase("pt-PT"));
-    slug = match ? match.slug : slugifyCustomInterest(data.name);
+    // Mesma regra do onboarding: sem acentos, maiúsculas nem pontuação ("Programacao" é "Programação").
+    const customSlug = slugifyCustomInterest(data.name);
+    const match = INTERESTS.find((i) => slugifyCustomInterest(i.name) === customSlug);
+    slug = match ? match.slug : customSlug;
     customName = match ? null : data.name;
   }
 

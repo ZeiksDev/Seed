@@ -4,6 +4,7 @@ import { Bell, Plus } from "lucide-react";
 import { PostCard } from "@/components/post-card";
 import { ButtonLink, EmptyState, chipClass } from "@/components/ui";
 import { requireOnboardedUser } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { getInterest } from "@/lib/content";
 import { getUserGroups } from "@/lib/services/groups";
 import { unreadNotificationCount } from "@/lib/services/notifications";
@@ -37,8 +38,9 @@ export default async function CommunityPage(props: PageProps<"/comunidade">) {
   const groupOnly = tipoRaw === "grupo";
   const active = groupOnly ? "grupo" : type;
 
-  const [groups, unread, { posts, nextCursor }] = await Promise.all([
+  const [groups, interests, unread, { posts, nextCursor }] = await Promise.all([
     getUserGroups(user.id),
+    db.userInterest.findMany({ where: { userId: user.id }, select: { interestSlug: true, customName: true } }),
     unreadNotificationCount(user.id),
     getFeed({ viewerId: user.id, type, groupOnly, cursor, take: 15 }),
   ]);
@@ -101,7 +103,9 @@ export default async function CommunityPage(props: PageProps<"/comunidade">) {
       {groups.length > 0 && (
         <div className="mt-4 space-y-2">
           {groups.slice(0, 2).map((g) => {
-            const interest = getInterest(g.interestSlug);
+            // O nome escrito pela pessoa nos interesses personalizados ("Cerâmica", não "Ceramica").
+            const customName = interests.find((i) => i.interestSlug === g.interestSlug)?.customName;
+            const interest = getInterest(g.interestSlug, customName);
             const n = g._count.members;
             return (
               <Link

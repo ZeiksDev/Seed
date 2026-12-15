@@ -106,7 +106,7 @@ function excerpt(text: string, max = 48) {
 /** Resumo de atividade real da comunidade para o cartão "Comunidade". */
 export async function getCommunitySummary(
   userId: string,
-  interestSlugs: string[],
+  interests: { interestSlug: string; customName: string | null }[],
   unread: number,
 ): Promise<{ text: string; href: string }> {
   const question = await db.post.findFirst({
@@ -129,6 +129,7 @@ export async function getCommunitySummary(
     };
   }
 
+  const interestSlugs = interests.map((i) => i.interestSlug);
   if (interestSlugs.length > 0) {
     const latest = await db.post.findFirst({
       where: { authorId: { not: userId }, interestSlug: { in: interestSlugs }, groupId: null },
@@ -136,7 +137,9 @@ export async function getCommunitySummary(
       select: { id: true, body: true, interestSlug: true, author: { select: { name: true } } },
     });
     if (latest) {
-      const interest = getInterest(latest.interestSlug ?? "");
+      // Interesses personalizados: o nome que a pessoa escreveu (com acentos), não o reconstruído do slug.
+      const customName = interests.find((i) => i.interestSlug === latest.interestSlug)?.customName;
+      const interest = getInterest(latest.interestSlug ?? "", customName);
       const body = latest.body.trim() ? `: “${excerpt(latest.body, 40)}”` : "";
       return {
         text: `${firstName(latest.author.name)} partilhou em ${interest.name}${body}`,

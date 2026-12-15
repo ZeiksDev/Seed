@@ -12,8 +12,9 @@ Visão do produto: `docs/visao.txt`. Protótipo Figma (16 ecrãs, ordem do PDF):
   - `cacheComponents` está **desligado** → páginas que leem cookies são dinâmicas, sem `"use cache"`.
   - `middleware` chama-se agora `proxy`. `src/proxy.ts` só passa o caminho pedido (`x-seed-path`) para `requireUser()`
     poder mandar para `/entrar?voltar=…`; a autenticação continua a ser feita no servidor (layouts/ações).
-  - Limites de tentativas (`@/lib/rate-limit`): o IP só vem de `X-Forwarded-For` com `TRUST_PROXY=<n.º de proxies>`;
-    os limites por conta e globais não dependem do IP.
+  - Limites de tentativas (`@/lib/rate-limit`): o IP é o endereço do socket (copiado em `src/instrumentation.ts`,
+    ver `@/lib/peer-address`); `X-Forwarded-For` só é lido com `TRUST_PROXY=<n.º de proxies>`. Tetos partilhados por
+    todos usam `slowDownWhenOver` (atrasa, não recusa) para que um cliente não consiga bloquear os outros.
 - **Prisma 6 + SQLite** (`prisma/schema.prisma`). Campos “enum” são `String` validados com as listas de `src/lib/types.ts`;
   JSON guardado em `String` (usa `parseJson`).
 - **Auth própria**: `src/lib/auth.ts` (bcrypt + sessões em BD, cookie httpOnly). `requireUser()`, `requireOnboardedUser()`,

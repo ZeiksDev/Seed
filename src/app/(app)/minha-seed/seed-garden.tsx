@@ -32,10 +32,10 @@ export function SeedGarden({
         {count > 0 ? (
           <>
             <p className="text-[15px] leading-snug text-ink-soft">
-              Cada coisa bonita que aconteceu no teu percurso deixou uma plantinha no jardim da {seedName}.{" "}
+              Cada coisa bonita que aconteceu no teu percurso deixou uma plantinha no jardim de {seedName}.{" "}
               {count === 1 ? "Já lá está a primeira." : `Já lá estão ${count}.`}
             </p>
-            <ul className="mt-4 flex flex-wrap gap-2" aria-label={`Jardim da ${seedName}`}>
+            <ul className="mt-4 flex flex-wrap gap-2" aria-label={`Jardim de ${seedName}`}>
               {milestones.map((m, i) => (
                 <li
                   key={m.id}
@@ -54,7 +54,7 @@ export function SeedGarden({
           </p>
         )}
         <p className="mt-4 text-[13px] leading-snug text-muted">
-          Nada aqui expira nem se perde. A {seedName} gosta de ti da mesma forma em qualquer fase.
+          Nada aqui expira nem se perde. {seedName} gosta de ti da mesma forma em qualquer fase.
         </p>
         {count > 0 && (
           <Link

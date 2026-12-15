@@ -71,6 +71,7 @@ anteriormente para `UPLOAD_DIR` não são apagados.
 | `DATABASE_URL` | Sim | Ligação à base de dados. Por omissão `file:./dev.db` (SQLite, relativo a `prisma/`). |
 | `ANTHROPIC_API_KEY` | Não | Chave da Claude API. Sem ela, o mentor usa o motor de pistas offline e os interesses personalizados usam o percurso universal. |
 | `MENTOR_MODEL` | Não | Modelo usado pelo mentor e pela geração de percursos/exercícios. Por omissão `claude-opus-5-5`. |
+| `TRUST_PROXY` | Em produção atrás de proxy | Número de proxies de confiança à frente da app (ex. `1` atrás de Nginx/Caddy/Vercel). Usado para identificar o IP real nos limites de tentativas. Vazio = usa o endereço do socket. |
 | `UPLOAD_DIR` | Não | Pasta onde ficam os ficheiros enviados (imagens, áudio, vídeo, PDF; máx. 10 MB cada). Por omissão `./storage/uploads`. |
 
 A chave da API só é usada no servidor e nunca chega ao browser.
