@@ -1,0 +1,60 @@
+# Seed — Arquitetura e convenções
+
+Visão do produto: `docs/visao.txt`. Protótipo Figma (16 ecrãs, ordem do PDF): `docs/design/screen-01.png` … `screen-16.png`
+(01 Boas-vindas · 02-05 Onboarding 1-4 · 06 Início · 07 Botão Começar · 08 Exercício · 09 Mentor · 10 Explorar ·
+11 Crescer · 12 A tua evolução · 13 Comunidade · 14 Nova publicação · 15 A Minha Seed · 16 O Regresso).
+
+## Stack
+- **Next.js 16.5 (App Router)**, React 19, TypeScript estrito, Tailwind CSS v4 (tokens em `src/app/globals.css`).
+  ⚠️ Esta versão difere do teu treino: lê `node_modules/next/dist/docs/` quando tiveres dúvidas.
+  - `params`/`searchParams` são **Promises**: `export default async function Page(props: PageProps<"/exercicios/[id]">) { const { id } = await props.params }`.
+  - Tipos globais gerados: `PageProps<"/rota">`, `LayoutProps<"/rota">`, `RouteContext<"/api/rota">` (corre `npx next typegen` depois de criares rotas novas).
+  - `cacheComponents` está **desligado** → páginas que leem cookies são dinâmicas, sem `"use cache"`.
+  - `middleware` chama-se agora `proxy` (não usamos).
+- **Prisma 6 + SQLite** (`prisma/schema.prisma`). Campos “enum” são `String` validados com as listas de `src/lib/types.ts`;
+  JSON guardado em `String` (usa `parseJson`).
+- **Auth própria**: `src/lib/auth.ts` (bcrypt + sessões em BD, cookie httpOnly). `requireUser()`, `requireOnboardedUser()`,
+  `getCurrentUser()`, `createSession()`, `destroySession()`, `shouldWelcomeBack(user)`.
+- **Mentor IA**: Claude API via `@anthropic-ai/sdk` (só no servidor, `src/lib/ai/*`), com motor de pistas offline quando não há `ANTHROPIC_API_KEY`.
+
+## Estrutura de rotas
+- `src/app/page.tsx` — Boas-vindas (ou redireciona para `/inicio` se houver sessão).
+- `src/app/entrar`, `src/app/registar`, `src/app/onboarding` — públicas / pré-onboarding.
+- `src/app/(app)/…` — as 5 secções com navegação inferior (layout já exige sessão+onboarding):
+  `/inicio`, `/explorar`, `/crescer`, `/comunidade`, `/minha-seed`.
+- `src/app/(focus)/…` — ecrãs de foco sem navegação inferior (layout já exige sessão+onboarding; usa `<TopBar back="/…">`).
+- `src/app/api/uploads` (POST multipart `file` → `{id,url,kind,name,mimeType}`), `src/app/api/files/[id]` (GET).
+
+## Biblioteca partilhada (não alterar a assinatura; podes acrescentar exports se for mesmo necessário)
+- `@/lib/db` — `db` (PrismaClient).
+- `@/lib/types` — listas/tipos de domínio, `isOneOf`, `parseJson`, `ExerciseStep`.
+- `@/lib/content` — catálogo curado: `INTERESTS`, `getInterest(slug, customName?)`, `getRoadmapTemplate`, `getExerciseTemplates`,
+  `getQuickActivities(slug?)`, `getQuickActivity(key)`, `ACHIEVEMENTS`, `isCustomInterest`, `slugifyCustomInterest`.
+  Conteúdo por interesse em `src/lib/content/data/<slug>.ts` registado em `catalog.ts`.
+- `@/lib/services/roadmap` — `createRoadmap`, `assignNextExercise`, `completeExercise`, `completeStage`, `roadmapProgress`.
+- `@/lib/services/milestones` — `awardMilestone(userId,key)`, `refreshMilestones(userId)` (chama depois de publicar, comentar, concluir…).
+- `@/lib/services/notifications` — `notify({userId,type,message,actorId?,postId?})`, `unreadNotificationCount`.
+- `@/lib/services/groups` — `placeInGroup`, `getUserGroups` (grupos “Crescer Juntos”).
+- `@/lib/services/seed` — `getSeedProfile(userId)` → `{ seed, accessories, mascot }` (props prontas para `<Mascot/>`).
+- `@/lib/seed-voice` — frases da mascote por personalidade (`homePrompt`, `celebrateLine`, `returnLine`, `memoryLine`…).
+- `@/lib/mascot` — opções de personalização (personagem, cor, personalidade, acessórios, ambiente).
+- `@/lib/uploads` — `saveUpload(userId, file)`, `uploadUrl(id)`, `uploadKind(mime)`.
+- `@/lib/format` — datas pt-PT (`formatLongDate`, `timeAgo`, `formatMonthYear`…), `firstName`, `formatCount`.
+- `@/components/ui` — `Button`, `ButtonLink`, `buttonClass`, `Chip`, `chipClass`, `Card` (tints: white/sun/lilac/sky/peach/leaf/pink/teal/green),
+  `Badge`, `ProgressBar`, `BackButton`, `TopBar`, `PageTitle`, `SectionTitle`, `Label`, `Eyebrow`, `inputClass`, `textareaClass`, `Field`,
+  `FormError`, `Avatar`, `EmptyState`, `tintClass`.
+- `@/components/mascot` (`<Mascot character color customColor accessories mood size animated/>`), `@/components/mascot-bubble`.
+
+## Convenções
+- **Todo o texto visível em português europeu** (tu: “Partilha”, “Guardar”, “ecrã”, “utilizador”). Tom caloroso, sem culpa,
+  sem contagem de dias seguidos, sem “perdeste”. Ver princípios em `docs/visao.txt` §2 e §13.
+- Visual fiel ao protótipo: fundo creme, cartões brancos arredondados, verde `leaf`, títulos grandes a negrito, emojis como ícones,
+  chips arredondados, botão principal fixo no fundo nos ecrãs de foco. Mobile-first, `max-w-[480px]`.
+- Mutations: **Server Actions** num `actions.ts` com `"use server"`, validação com `zod`, verificação de dono/permissões no servidor,
+  `revalidatePath` depois. Formulários com `useActionState` quando há erros a mostrar. Nunca confiar em IDs vindos do cliente
+  sem verificar `userId`.
+- Componentes interativos em ficheiros `"use client"` pequenos; páginas são Server Components que leem da BD diretamente.
+- Sem dependências novas sem necessidade forte.
+- Acessibilidade: `aria-label` em botões só com ícone, `aria-pressed` em toggles, contraste adequado, foco visível.
+- Verificação (por agente): `npx next typegen && npx tsc --noEmit` e `npx eslint <os teus ficheiros>`.
+  **Não** corras `next build` nem `next dev` (vários agentes partilham a pasta `.next`).

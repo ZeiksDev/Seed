@@ -1,0 +1,633 @@
+🌱 SEED — Visão e conceito do projeto
+Seed
+"You don't eat the fruit the day you plant the seed."
+Plant an interest. Grow a skill. Create something meaningful.
+
+
+1. O que é a Seed?
+A Seed é uma plataforma social de desenvolvimento pessoal, aprendizagem prática e
+criação, destinada a pessoas que querem desenvolver competências, explorar interesses e
+transformar ideias em projetos reais.
+
+A ideia nasce de um problema bastante comum: muitas pessoas querem aprender algo
+produtivo, como programação, produção musical, desenho digital, modelação 3D ou
+desenvolvimento de jogos, mas têm dificuldade em começar e manter a consistência.
+
+Não é necessariamente por falta de interesse ou vontade. Muitas vezes, o problema é que:
+
+   ●​ As atividades de entretenimento oferecem recompensas imediatas, enquanto
+      aprender uma competência exige tempo e dedicação.
+   ●​ Começar algo novo pode ser frustrante, especialmente quando ainda não temos
+      capacidades para fazer aquilo que imaginamos.
+   ●​ É difícil perceber o progresso quando as melhorias acontecem gradualmente.
+   ●​ Aprender sozinho pode ser desmotivador e isolador.
+   ●​ Nem sempre sabemos o que devemos fazer a seguir ou como resolver os problemas
+      que encontramos.
+   ●​ Muitas vezes, não temos ninguém com quem discutir ideias, mostrar aquilo que
+      criámos ou receber reconhecimento.
+
+A Seed pretende resolver estes problemas criando um ambiente onde aprender, praticar,
+criar e interagir com outras pessoas seja naturalmente motivador.
+
+A Seed não quer ser mais uma aplicação que diz às pessoas para deixarem de procrastinar.
+Quer ser um espaço onde as pessoas tenham vontade de voltar a desenvolver os seus
+interesses.
+
+
+2. A filosofia fundamental
+O princípio mais importante da Seed é:
+
+Tornar o desenvolvimento pessoal recompensador, em vez de fazer as pessoas sentirem-se
+culpadas por não serem produtivas.
+
+A aplicação não deve funcionar como um gestor de tarefas que castiga o utilizador por
+falhar objetivos ou perder sequências de dias.
+
+Por exemplo:
+
+
+    Aplicações tradicionais                      Seed
+
+
+Perdeste a tua sequência de
+                                Bem-vindo de volta!
+dias.
+
+
+Tens de completar a tarefa
+                                O que gostarias de criar hoje?
+diária.
+
+
+Estás a ficar para trás.        Cada pessoa tem o seu ritmo.
+
+
+                                Vamos experimentar criar alguma
+Estuda durante 30 minutos.
+                                coisa.
+
+
+A psicologia deve ser utilizada para ajudar as pessoas a alcançar os seus próprios
+objetivos, nunca para as manipular ou criar dependência da aplicação.
+
+O verdadeiro sucesso da Seed acontece quando alguém passa menos tempo na aplicação
+porque está a dedicar mais tempo a desenhar, programar, produzir música ou desenvolver
+projetos.
+
+
+3. Os pilares fundamentais da Seed
+A Seed deve funcionar através de vários sistemas interligados. Nenhum deles deve ser
+visto como uma funcionalidade completamente independente.
+
+01 — Personal Growth: Desenvolvimento pessoal
+
+Cada utilizador pode escolher os interesses e competências que pretende desenvolver.
+
+A aplicação cria um percurso de desenvolvimento personalizado, adaptado aos objetivos,
+experiência e disponibilidade da pessoa.
+
+Por exemplo, alguém que queira aprender produção musical pode receber um plano de
+desenvolvimento de um ano, dividido em etapas:
+   ●​   Conhecer o software de produção musical.
+   ●​   Aprender composição, ritmo e arranjo.
+   ●​   Experimentar sound design.
+   ●​   Criar as primeiras músicas completas.
+   ●​   Aprender técnicas de mistura e masterização.
+   ●​   Desenvolver um estilo próprio.
+   ●​   Criar um projeto musical mais ambicioso.
+
+Este percurso não deve ser um curso tradicional nem uma lista rígida de tarefas.
+
+Deve funcionar como uma orientação flexível, com exercícios práticos que incentivem o
+utilizador a experimentar, investigar e desenvolver autonomia.
+
+02 — Community: Aprender e crescer em conjunto
+
+A componente social é uma das partes mais importantes da Seed.
+
+A comunidade não é um extra da experiência de desenvolvimento pessoal. É parte
+integrante da própria aprendizagem.
+
+Existem cinco motivações particularmente importantes:
+
+   ●​ Discover: Encontrar soluções para problemas através da experiência de outras
+      pessoas.
+   ●​ Discuss: Partilhar ideias, discutir abordagens e explorar diferentes formas de
+      resolver problemas.
+   ●​ Showcase: Mostrar aquilo que criamos, receber reconhecimento e obter feedback.
+   ●​ Collaborate: Encontrar pessoas com interesses semelhantes e desenvolver projetos
+      em conjunto.
+   ●​ Support: Ajudar outras pessoas que estão a passar pelas mesmas dificuldades.
+
+A comunidade deve permitir diferentes tipos de publicações:
+
+
+    Tipo             Objetivo                             Exemplo
+
+
+Questions     Pedir ajuda            Como consigo melhorar o som do meu baixo?
+
+
+                                     Descobri uma técnica que resolveu o meu
+Discoveries Partilhar soluções
+                                     problema.
+
+
+Discussions Discutir ideias          Qual seria a melhor abordagem para criar isto?
+
+
+Showcase      Mostrar criações       Finalmente terminei o meu primeiro projeto!
+                Encontrar             Procuro um produtor musical para colaborar num
+Opportunities
+                oportunidades         jogo.
+
+
+A interação não deve depender apenas de likes.
+
+Podem existir formas de reconhecimento mais significativas:
+
+   ●​   Inspired me — Inspirou-me a criar.
+   ●​   Helpful — Ajudou-me a aprender.
+   ●​   Impressive — Reconheço o esforço e o resultado.
+   ●​   Great improvement — É visível a evolução.
+
+Também deve ser possível escolher se queremos receber críticas construtivas ou apenas
+partilhar algo para receber apreciação e incentivo.
+
+03 — Guided Learning: Aprender sem receber tudo feito
+
+A Seed terá um mentor com inteligência artificial, representado pela mascote pessoal de
+cada utilizador.
+
+O seu papel é ajudar a estabelecer objetivos, criar exercícios e orientar a aprendizagem.
+
+Existe, contudo, uma regra importante:
+
+O mentor deve ensinar a pessoa a descobrir soluções, não simplesmente dar-lhe as
+respostas.
+
+Por exemplo, se alguém perguntar por que razão a sua música soa demasiado confusa, o
+mentor pode:
+
+   1.​ Explicar possíveis causas.
+   2.​ Dar uma pista sobre as frequências que podem estar a competir.
+   3.​ Sugerir uma experiência para testar essa hipótese.
+   4.​ Dar novas pistas caso a pessoa continue com dificuldades.
+   5.​ Explicar a solução completa quando for necessário.
+
+A ideia é incentivar a compreensão e a capacidade de resolver problemas autonomamente.
+
+O mentor também deve conseguir relacionar os exercícios com a comunidade.
+
+Por exemplo:
+
+   ●​   O utilizador recebe um exercício.
+   ●​   Encontra uma dificuldade.
+   ●​   Publica uma pergunta.
+   ●​   Outras pessoas partilham experiências e soluções.
+   ●​   O utilizador experimenta diferentes abordagens.
+   ●​   Publica o resultado.
+   ●​ O progresso fica registado.
+
+Assim, a aprendizagem individual e a aprendizagem social tornam-se uma única
+experiência.
+
+04 — Growth Tracking: Visualizar a evolução
+
+Uma das funcionalidades diferenciadoras da Seed deve ser a capacidade de mostrar às
+pessoas o quanto evoluíram ao longo do tempo.
+
+Muitas aplicações apresentam progresso através de XP, níveis, sequências de dias e
+pequenas estatísticas.
+
+A Seed deve ir mais longe e mostrar a evolução real das capacidades.
+
+Por exemplo, um utilizador que começou a desenhar há um ano pode comparar:
+
+   ●​   O seu primeiro desenho com o mais recente.
+   ●​   Os primeiros projetos com os projetos atuais.
+   ●​   As técnicas que inicialmente não conseguia utilizar.
+   ●​   Os objetivos que conseguiu alcançar.
+   ●​   Os problemas que aprendeu a resolver.
+
+Funcionalidades possíveis:
+
+   ●​   Growth Timeline — Histórico visual da evolução.
+   ●​   Monthly Reports — Relatórios mensais.
+   ●​   Six-Month Comparisons — Comparações semestrais.
+   ●​   Yearly Retrospectives — Retrospetivas anuais.
+   ●​   Project Archive — Arquivo de projetos e criações.
+   ●​   Milestones — Conquistas importantes.
+
+O objetivo não é mostrar quantos dias alguém esteve ativo, mas sim mostrar quem essa
+pessoa se tornou desde que começou.
+
+05 — Harvest: Transformar competências em oportunidades
+frankhoubre.com
+
+A Seed não deve terminar quando alguém aprende a fazer alguma coisa.
+
+Idealmente, deve ajudar os utilizadores a transformar as competências desenvolvidas em
+oportunidades reais.
+
+Por exemplo:
+
+   1.​ Alguém começa a aprender modelação 3D.
+   2.​ Desenvolve as suas capacidades através de exercícios e projetos.
+   3.​ Cria um portefólio.
+   4.​ Partilha o trabalho com a comunidade.
+   5.​ Conhece pessoas com interesses semelhantes.
+   6.​ Recebe uma proposta de colaboração.
+   7.​ Eventualmente, consegue o seu primeiro projeto pago.
+
+No futuro, a Seed poderá incluir:
+
+   ●​   Portefólios de criadores.
+   ●​   Comissões e trabalhos pagos.
+   ●​   Colaborações.
+   ●​   Oportunidades freelance.
+   ●​   Equipas para projetos.
+   ●​   Avaliações de clientes.
+
+É importante que esta componente seja opcional. Nem todas as pessoas querem
+transformar os seus hobbies num negócio. A Seed deve continuar a ser um espaço para
+quem simplesmente gosta de criar.
+
+
+4. A mascote pessoal — My Seed
+A mascote é uma parte importante da identidade da Seed.
+
+A ideia é que cada utilizador tenha uma personagem própria, que o acompanhe ao longo da
+sua jornada.
+
+Por defeito, será uma pequena semente, mas o utilizador poderá personalizá-la, incluindo
+escolher outras personagens, à semelhança das opções de mascotes do Codex.
+
+A personalização poderá incluir:
+
+
+  Elemento                         Possibilidades
+
+
+              Semente, raposa, robô, cogumelo, criatura
+Personagem
+              fantástica
+
+
+Cor           Verde, azul, roxo, laranja, personalizada
+
+
+Personalidad
+             Curiosa, divertida, calma, energética
+e
+
+
+Acessórios    Chapéus, óculos, roupa e objetos
+
+
+Ambiente      Jardim, quarto, oficina, estúdio
+Nome          Totalmente personalizável
+
+
+É importante distinguir duas coisas:
+
+   ●​ My Seed: A personagem pessoal, com identidade, personalidade e presença dentro
+      da aplicação.
+   ●​ Mentor: A inteligência artificial responsável pela orientação e aprendizagem, que
+      comunica através da personagem.
+
+A mascote deve ter personalidade própria, recordar projetos e interesses, reagir a
+conquistas, demonstrar curiosidade e criar uma relação com o utilizador.
+
+Também poderá evoluir visualmente à medida que o utilizador progride, embora esta
+evolução seja opcional e nunca uma fonte de pressão.
+
+Por exemplo, depois de alguém terminar um projeto particularmente difícil, a mascote
+poderá reagir:
+
+"WAIT. You actually finished it?! I remember when you couldn't even get the first version
+working!"
+
+A intenção é criar uma personagem com a qual as pessoas tenham uma ligação emocional
+positiva.
+
+
+5. Como a aprendizagem e a comunidade funcionam
+em conjunto
+Esta é provavelmente a decisão conceptual mais importante de todo o projeto.
+
+A Seed não é uma aplicação de aprendizagem com uma rede social adicionada.
+
+É uma plataforma onde o desenvolvimento pessoal e a interação social estão
+permanentemente ligados.
+
+
+The Seed Growth Cycle
+   1.​ Personal Development​
+       Escolhes um interesse, defines objetivos e recebes um percurso de aprendizagem
+       personalizado.
+   2.​ Community Interaction​
+       Fazes perguntas, participas em discussões, descobres soluções e conheces
+       pessoas.
+   3.​ Creation & Recognition​
+       Aplicar o que aprendeste, desenvolver projetos, partilhar resultados e receber
+       feedback.
+   4.​ Personal Growth​
+       Registar conquistas, acompanhar a evolução e identificar novas competências.
+   5.​ New Opportunities​
+       Colaborar, desenvolver projetos maiores e eventualmente transformar competências
+       em oportunidades.
+
+O ciclo recomeça.
+
+Cada experiência cria novas oportunidades para aprender, criar e ajudar outras pessoas.
+
+Growing Together
+
+Uma funcionalidade interessante seria permitir que pessoas que estão a trabalhar em
+objetivos semelhantes se encontrem e desenvolvam em conjunto.
+
+Por exemplo, cinco pessoas que estão a aprender produção musical podem estar todas a
+trabalhar para completar a sua primeira música.
+
+Cada uma mantém o seu próprio percurso personalizado, mas podem:
+
+   ●​   Partilhar resultados.
+   ●​   Discutir técnicas.
+   ●​   Trocar feedback.
+   ●​   Comparar abordagens.
+   ●​   Acompanhar o progresso umas das outras.
+   ●​   Criar projetos colaborativos.
+
+Também deve ser possível partilhar objetivos e exercícios individuais com a comunidade,
+permitindo que outras pessoas acompanhem ou participem no mesmo desafio.
+
+Uma pessoa pode ser iniciante numa área e experiente noutra. Todos devem poder
+aprender e contribuir, independentemente do seu nível.
+
+
+6. Estrutura principal da aplicação
+A minha proposta é organizar a Seed em cinco secções principais.
+
+1. Home
+
+O ponto de entrada da aplicação. Mostra a jornada pessoal, próximos exercícios, sugestões
+do mentor e atividade relevante da comunidade.
+
+2. Explore
+
+Descobrir novos interesses, criadores, projetos, comunidades e oportunidades.
+
+3. My Growth
+Percursos de aprendizagem, exercícios, projetos, conquistas, histórico e comparações de
+evolução.
+
+4. Community
+
+Perguntas, discussões, descobertas, showcases, grupos e colaborações.
+
+5. My Seed
+
+A mascote pessoal, personalização, personalidade e acesso ao mentor de IA.
+
+Uma observação importante: estas secções são diferentes perspetivas da mesma
+experiência. Por exemplo, um exercício criado em My Growth pode estar diretamente
+associado a uma discussão em Community.
+
+
+7. O que torna a Seed diferente?
+Existem aplicações de produtividade, plataformas de cursos, redes sociais e aplicações de
+acompanhamento de hábitos.
+
+A Seed pretende combinar o melhor destas experiências sem se tornar simplesmente mais
+uma delas.
+
+
+                       O que normalmente
+Tipo de aplicação                                O que a Seed pretende acrescentar
+                            oferece
+
+
+                                               Motivação através da criação e
+Produtividade       Tarefas e consistência
+                                               comunidade
+
+
+                                               Aprendizagem prática e descoberta
+Aprendizagem        Cursos e exercícios
+                                               autónoma
+
+
+Redes sociais       Publicações e interação    Desenvolvimento real de competências
+
+
+                                               Evolução documentada ao longo do
+Portefólios         Mostrar trabalhos
+                                               tempo
+
+
+Plataformas                                    Ligação entre aprendizagem e
+                    Encontrar trabalhos
+freelance                                      oportunidades
+
+
+O grande diferenciador é a integração de todos estes elementos.
+A Seed acompanha uma pessoa desde o momento em que descobre um interesse até ao
+momento em que consegue desenvolver algo significativo com essa competência.
+
+
+8. Universalidade: A Seed não deve estar limitada a
+uma área
+A Seed deve funcionar para qualquer hobby ou competência que envolva aprendizagem,
+prática e desenvolvimento.
+
+Alguns exemplos:
+
+Digital Art
+
+Music Production
+
+Programming
+
+3D Modelling
+
+Photography
+
+Woodworking
+
+Video Editing
+
+Game Development
+
+Para conseguir isto, a Seed deve ter um sistema de progressão universal:
+
+    1.​ Learn — Compreender um conceito ou técnica.
+    2.​ Experiment — Experimentar sem preocupação com a perfeição.
+    3.​ Create — Aplicar o conhecimento num projeto.
+    4.​ Share — Mostrar o resultado e receber feedback.
+    5.​ Reflect — Perceber o que melhorou e o que falta desenvolver.
+    6.​ Repeat — Avançar para desafios mais ambiciosos.
+
+A inteligência artificial terá de adaptar os exercícios e o conhecimento à área específica,
+mas a estrutura geral pode manter-se.
+
+Uma distinção importante: a Seed não exclui teoria. A teoria é necessária em muitas
+competências. O que pretende evitar é uma experiência baseada exclusivamente em
+memorizar informação, responder a testes ou completar lições dentro da aplicação.
+
+
+9. Funcionalidades adicionais importantes
+Para além dos pilares principais, existem algumas funcionalidades que reforçam bastante a
+filosofia da Seed.
+The Starting Button
+
+Um botão que ajuda a ultrapassar a dificuldade inicial. Se alguém não souber o que fazer, a
+aplicação sugere uma pequena atividade prática de 5 a 10 minutos.
+
+Não é uma obrigação. É um convite para começar.
+
+The Workshop
+
+Um espaço para partilhar trabalhos inacabados, experiências e ideias ainda em
+desenvolvimento.
+
+Um músico pode mostrar uma melodia incompleta, um artista um esboço ou um
+programador uma funcionalidade que ainda está a construir.
+
+Grow Together Challenges
+
+Desafios coletivos orientados para a criação, como terminar um projeto em sete dias,
+experimentar uma técnica nova ou colaborar com outra pessoa.
+
+The Return
+
+Se alguém abandonar a aplicação durante três meses, ao regressar não deve encontrar
+avisos negativos ou sequências perdidas.
+
+A mascote poderá simplesmente dizer:
+
+"Hey! It's been a while. Your projects are still here. Want to pick up where you left off?"
+
+A Seed deve estar sempre preparada para receber alguém de volta.
+
+
+10. O MVP — Por onde começar?
+A visão da Seed é relativamente grande. Por isso, é importante não tentar construir tudo ao
+mesmo tempo.
+
+A primeira versão deve testar se a experiência fundamental funciona.
+
+Prioridades propostas para o MVP
+
+Prioridade        Sistema                               Objetivo
+
+
+             Interest
+1                                Perceber o que o utilizador quer desenvolver
+             Onboarding
+
+
+2            Personal Roadmap Criar um percurso de aprendizagem personalizado
+3           AI Mentor            Gerar exercícios e orientar a aprendizagem
+
+
+4           Project Journal      Guardar projetos e documentar criações
+
+
+5           Growth Timeline      Mostrar a evolução ao longo do tempo
+
+
+                                 Permitir perguntas, discussões e partilha de
+6           Community
+                                 trabalhos
+
+
+Inicialmente, sugiro testar três áreas diferentes:
+
+    ●​ Digital Art.
+    ●​ Music Production.
+    ●​ Programming.
+
+São três áreas com processos de aprendizagem bastante distintos, o que permite testar se
+o sistema universal da Seed realmente funciona.
+
+A componente social não deve ser adiada completamente: mesmo na primeira versão, os
+utilizadores precisam de conseguir partilhar trabalhos, pedir ajuda e interagir.
+
+Funcionalidades mais complexas, como marketplaces, comissões, sistemas de equipas e
+oportunidades freelance, podem ser desenvolvidas posteriormente.
+
+Também será importante medir o sucesso através de indicadores reais: pessoas que
+regressam aos seus interesses, terminam projetos, desenvolvem competências e interagem
+de forma construtiva — não apenas tempo passado dentro da aplicação.
+
+
+11. Visão a longo prazo
+A longo prazo, a Seed pretende tornar-se um ecossistema onde as pessoas possam
+desenvolver os seus interesses ao longo de toda a vida.
+
+Uma pessoa pode começar sem qualquer experiência, encontrar uma comunidade,
+desenvolver competências, construir um portefólio, colaborar com outros criadores e
+eventualmente transformar aquilo que aprendeu numa oportunidade profissional.
+
+Mas, acima de tudo, deve continuar a ser um espaço onde as pessoas podem criar
+simplesmente porque gostam de criar.
+
+A Seed não deve definir o sucesso de alguém pela sua produtividade, popularidade ou
+capacidade de ganhar dinheiro.
+
+O sucesso deve ser definido pelo próprio utilizador e pela evolução que conseguiu alcançar.
+12. A ideia central que devemos manter
+sempre presente
+fibresonline.com
+
+
+
+Seed is a place to grow together.
+A Seed não é apenas uma aplicação para aprender, uma rede social ou uma ferramenta de
+produtividade.
+
+É um ambiente onde as pessoas podem descobrir aquilo que querem fazer, aprender
+através da prática, encontrar soluções com outras pessoas, partilhar as suas criações,
+receber reconhecimento, acompanhar a sua evolução e transformar os seus interesses em
+algo significativo.
+
+As pessoas entram porque querem aprender algo. Ficam porque encontram uma
+comunidade, inspiração e sentido de pertença. E, eventualmente, percebem que se
+tornaram alguém que antes apenas imaginavam ser.
+
+
+13. Princípios que devem orientar todas as decisões do
+projeto
+Para garantir que, enquanto equipa, não perdemos a identidade original da Seed, considero
+importante estabelecer estas regras:
+
+   1.​ Personal growth and community are inseparable. A aprendizagem individual deve
+       estar sempre ligada à comunidade.
+   2.​ Creation over consumption. A aplicação deve incentivar as pessoas a criar no
+       mundo real, não a consumir conteúdo infinitamente.
+   3.​ Progress over perfection. Valorizar a evolução e a experimentação, não apenas os
+       resultados finais.
+   4.​ Guidance over answers. Ensinar as pessoas a pensar e descobrir soluções, em vez
+       de fazer tudo por elas.
+   5.​ Recognition over popularity. Valorizar contributos, melhorias e criatividade, não
+       apenas números de likes.
+   6.​ Freedom over pressure. Cada pessoa deve ter liberdade para desenvolver os seus
+       interesses ao seu próprio ritmo.
+   7.​ Everyone can contribute. Não é necessário ser especialista para participar e ajudar
+       outras pessoas.
+   8.​ Real growth over app engagement. O objetivo é melhorar a vida e as capacidades
+       dos utilizadores, não maximizar o tempo que passam na aplicação.
+A minha recomendação para o próximo passo do projeto: antes de começarmos a
+desenvolver funcionalidades ou a escolher tecnologias, devemos definir detalhadamente os
+três fluxos principais da experiência:
+
+   ●​ Onboarding: Como alguém entra na Seed, escolhe os seus interesses, personaliza a
+      mascote e começa o seu percurso.
+   ●​ Learning & Community: Como os exercícios, mentor, perguntas, discussões, partilha
+      de trabalhos e colaboração funcionam em conjunto.
+   ●​ Growth: Como a aplicação regista projetos, competências, conquistas e evolução ao
+      longo de meses e anos.
+
+Estes três fluxos serão a base sobre a qual construiremos todo o produto.
+

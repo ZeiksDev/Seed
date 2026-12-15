@@ -1,7 +1,5 @@
 import { INTERESTS, CUSTOM_PREFIX } from "./interests";
-import { ROADMAPS } from "./roadmaps";
-import { EXERCISES } from "./exercises";
-import { QUICK_ACTIVITIES } from "./activities";
+import { EXERCISES, QUICK_ACTIVITIES, ROADMAPS } from "./catalog";
 import type { ExerciseTemplate, Interest, QuickActivity, RoadmapTemplate } from "./types";
 
 export * from "./types";

@@ -52,3 +52,10 @@ export type AchievementDef = {
   emoji: string;
   description: string;
 };
+
+/** Conteúdo completo de um interesse (um ficheiro por interesse em ./data). */
+export type InterestContent = {
+  roadmap: RoadmapTemplate;
+  exercises: ExerciseTemplate[];
+  activities: QuickActivity[];
+};

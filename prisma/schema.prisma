@@ -115,29 +115,32 @@ model RoadmapStage {
 }
 
 model Exercise {
-  id            String               @id @default(cuid())
-  userId        String
-  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  stageId       String?
-  stage         RoadmapStage?        @relation(fields: [stageId], references: [id], onDelete: SetNull)
-  interestSlug  String
-  templateKey   String?
-  source        String               @default("template") // "template" | "ai"
-  title         String
-  objective     String
-  learn         String               @default("") // texto da fase Aprender
-  steps         String               @default("[]") // JSON {text,done}[]
-  createPrompt  String               @default("")
-  reflectPrompt String               @default("")
-  hints         String               @default("[]") // JSON string[] (3 pistas progressivas)
-  durationMin   Int                  @default(20)
-  phase         String               @default("learn") // ExercisePhase
-  reflection    String?
-  startedAt     DateTime             @default(now())
-  completedAt   DateTime?
-  updatedAt     DateTime             @updatedAt
-  posts         Post[]
-  conversations MentorConversation[]
+  id             String               @id @default(cuid())
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stageId        String?
+  stage          RoadmapStage?        @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  interestSlug   String
+  templateKey    String?
+  source         String               @default("template") // "template" | "ai"
+  title          String
+  objective      String
+  learn          String               @default("") // texto da fase Aprender
+  steps          String               @default("[]") // JSON {text,done}[]
+  createPrompt   String               @default("")
+  reflectPrompt  String               @default("")
+  hints          String               @default("[]") // JSON string[] (3 pistas progressivas)
+  durationMin    Int                  @default(20)
+  phase          String               @default("learn") // ExercisePhase
+  reflection     String?
+  resultNote     String? // o que a pessoa criou na fase Criar
+  resultUploadId String?
+  resultUpload   Upload?              @relation("exerciseResult", fields: [resultUploadId], references: [id], onDelete: SetNull)
+  startedAt      DateTime             @default(now())
+  completedAt    DateTime?
+  updatedAt      DateTime             @updatedAt
+  posts          Post[]
+  conversations  MentorConversation[]
 
   @@index([userId, completedAt])
   @@index([templateKey])
@@ -188,17 +191,18 @@ model ProjectEntry {
 }
 
 model Upload {
-  id           String           @id @default(cuid())
-  userId       String
-  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  storageKey   String           @unique
-  mimeType     String
-  size         Int
-  originalName String
-  createdAt    DateTime         @default(now())
-  postLinks    PostAttachment[]
-  entries      ProjectEntry[]
-  coverOf      Project[]        @relation("projectCover")
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storageKey      String           @unique
+  mimeType        String
+  size            Int
+  originalName    String
+  createdAt       DateTime         @default(now())
+  postLinks       PostAttachment[]
+  entries         ProjectEntry[]
+  coverOf         Project[]        @relation("projectCover")
+  exerciseResults Exercise[]       @relation("exerciseResult")
 }
 
 model Post {
