@@ -1,7 +1,10 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { db } from "../db";
-import { getExerciseTemplates, getRoadmapTemplate } from "../content";
-import type { Experience, ExerciseStep } from "../types";
+import { getExerciseTemplates, getInterest, getRoadmapTemplate, isCustomInterest } from "../content";
+import { parseJson, type Experience, type ExerciseStep } from "../types";
+import { isAIEnabled } from "../ai/client";
+import { generateExercise, generateRoadmap } from "../ai/generate";
 import { awardMilestone, refreshMilestones } from "./milestones";
 import { placeInGroup } from "./groups";
 
@@ -10,7 +13,25 @@ export async function createRoadmap(userId: string, interestSlug: string, experi
   const existing = await db.roadmap.findUnique({ where: { userId_interestSlug: { userId, interestSlug } } });
   if (existing) return existing;
 
-  const tpl = getRoadmapTemplate(interestSlug, customName);
+  // Interesses personalizados: percurso gerado por IA (se disponível); senão, o modelo universal.
+  let tpl: { estimatedMonths: number; stages: { title: string; description: string }[] } = getRoadmapTemplate(
+    interestSlug,
+    customName,
+  );
+  let source = "template";
+  if (isCustomInterest(interestSlug) && isAIEnabled()) {
+    const user = await db.user.findUnique({ where: { id: userId }, select: { weeklyTime: true, goals: true } });
+    const generated = await generateRoadmap({
+      interestName: getInterest(interestSlug, customName).name,
+      experience,
+      weeklyTime: user?.weeklyTime ?? null,
+      goals: parseJson<string[]>(user?.goals, []),
+    });
+    if (generated) {
+      tpl = generated;
+      source = "ai";
+    }
+  }
   // Quem já tem experiência começa na etapa 2 (a etapa 1 fica marcada como feita).
   const startIndex = experience === "experienced" ? 1 : 0;
   const roadmap = await db.roadmap.create({
@@ -18,6 +39,7 @@ export async function createRoadmap(userId: string, interestSlug: string, experi
       userId,
       interestSlug,
       estimatedMonths: tpl.estimatedMonths,
+      source,
       stages: {
         create: tpl.stages.map((s, i) => ({
           order: i,
@@ -38,8 +60,15 @@ export async function createRoadmap(userId: string, interestSlug: string, experi
 }
 
 /**
+ * Mínimo de exercícios por etapa. Quando os modelos curados acabam antes disto e a IA está
+ * disponível, os restantes são gerados por IA. Acima deste número a etapa pode avançar.
+ */
+const STAGE_EXERCISE_TARGET = 3;
+
+/**
  * Cria o próximo exercício de uma etapa a partir dos modelos ainda não feitos.
- * Devolve null se já não houver modelos novos para essa etapa.
+ * Sem modelos novos, gera um exercício com IA (até STAGE_EXERCISE_TARGET por etapa).
+ * Devolve null se já não houver exercícios novos para essa etapa.
  */
 export async function assignNextExercise(userId: string, stageId: string) {
   const stage = await db.roadmapStage.findUnique({
@@ -56,7 +85,10 @@ export async function assignNextExercise(userId: string, stageId: string) {
   const used = await db.exercise.findMany({ where: { userId, stageId }, select: { templateKey: true } });
   const usedKeys = new Set(used.map((u) => u.templateKey));
   const next = templates.find((t) => !usedKeys.has(t.key));
-  if (!next) return null;
+  if (!next) {
+    if (used.length >= STAGE_EXERCISE_TARGET || !isAIEnabled()) return null;
+    return createAIExercise(userId, stage, customName);
+  }
 
   return db.exercise.create({
     data: {
@@ -72,6 +104,54 @@ export async function assignNextExercise(userId: string, stageId: string) {
       reflectPrompt: next.reflectPrompt,
       hints: JSON.stringify(next.hints),
       durationMin: next.durationMin,
+    },
+  });
+}
+
+/** Gera (com IA) e guarda um exercício novo para a etapa. Null se a geração falhar. */
+async function createAIExercise(
+  userId: string,
+  stage: { id: string; title: string; description: string; roadmap: { interestSlug: string } },
+  customName: string | null,
+) {
+  const interestSlug = stage.roadmap.interestSlug;
+  const [ui, previous] = await Promise.all([
+    db.userInterest.findUnique({ where: { userId_interestSlug: { userId, interestSlug } }, select: { experience: true } }),
+    db.exercise.findMany({
+      where: { userId, interestSlug },
+      orderBy: { startedAt: "asc" },
+      select: { title: true },
+      take: 50,
+    }),
+  ]);
+  const generated = await generateExercise({
+    interestName: getInterest(interestSlug, customName).name,
+    stageTitle: stage.title,
+    stageDescription: stage.description,
+    experience: ui?.experience ?? "none",
+    previousTitles: previous.map((p) => p.title),
+  });
+  if (!generated) return null;
+
+  // Outro pedido pode ter criado um exercício entretanto (ex.: duplo clique).
+  const open = await db.exercise.findFirst({ where: { userId, stageId: stage.id, completedAt: null } });
+  if (open) return open;
+
+  return db.exercise.create({
+    data: {
+      userId,
+      stageId: stage.id,
+      interestSlug,
+      templateKey: `ai.${randomUUID()}`,
+      source: "ai",
+      title: generated.title,
+      objective: generated.objective,
+      learn: generated.learn,
+      steps: JSON.stringify(generated.steps.map<ExerciseStep>((text) => ({ text, done: false }))),
+      createPrompt: generated.createPrompt,
+      reflectPrompt: generated.reflectPrompt,
+      hints: JSON.stringify(generated.hints),
+      durationMin: generated.durationMin,
     },
   });
 }

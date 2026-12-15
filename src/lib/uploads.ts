@@ -1,5 +1,5 @@
 import "server-only";
-import { mkdir, writeFile, readFile, stat } from "node:fs/promises";
+import { mkdir, writeFile, readFile, stat, rm } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
@@ -9,7 +9,7 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const ALLOWED_MIME_PREFIXES = ["image/", "audio/", "video/"];
 export const ALLOWED_MIME_TYPES = ["application/pdf", "application/zip", "text/plain"];
 
-const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || "./storage/uploads");
+const UPLOAD_DIR = path.resolve(/*turbopackIgnore: true*/ process.env.UPLOAD_DIR || "./storage/uploads");
 
 export function isAllowedMime(mime: string) {
   // SVG pode conter scripts: não é aceite (servido a partir do mesmo domínio).
@@ -64,4 +64,11 @@ export async function readUpload(id: string) {
     return null;
   }
   return { upload, data: await readFile(filePath) };
+}
+
+/** Apaga ficheiros do disco (ignora os que já não existem). */
+export async function deleteUploadFiles(storageKeys: string[]) {
+  await Promise.all(
+    storageKeys.map((key) => rm(path.join(UPLOAD_DIR, path.basename(key)), { force: true }).catch(() => undefined)),
+  );
 }
