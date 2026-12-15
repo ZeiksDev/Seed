@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+/* Seed — tokens de design (extraídos do protótipo Figma) */
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-cream: #f5f2ea;
+  --color-cream-dark: #ebe7dc;
+  --color-line: #e3dfd3;
+  --color-ink: #1d2a21;
+  --color-ink-soft: #3c4a40;
+  --color-muted: #77817a;
+
+  --color-leaf: #2e7d4f;
+  --color-leaf-dark: #246640;
+  --color-leaf-soft: #dcebdd;
+  --color-leaf-mist: #eaf3ea;
+  --color-sprout: #8dcb7a;
+
+  --color-sun: #fbefc5;
+  --color-sun-ink: #8a6a12;
+  --color-lilac: #e9e2f6;
+  --color-lilac-ink: #5e4a8c;
+  --color-sky: #dde8f6;
+  --color-sky-ink: #2f5e93;
+  --color-peach: #fbe2d5;
+  --color-peach-ink: #a4553a;
+  --color-pink: #f8dfe6;
+  --color-pink-ink: #9a3d5a;
+  --color-teal: #d7eeea;
+  --color-teal-ink: #2a6e64;
+
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(29 42 33 / 0.04), 0 8px 24px -12px rgb(29 42 33 / 0.12);
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Área segura em telemóveis com notch */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@keyframes seed-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.animate-bob {
+  animation: seed-bob 3.2s ease-in-out infinite;
+}
+
+@keyframes seed-pop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.animate-pop {
+  animation: seed-pop 0.25s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bob,
+  .animate-pop {
+    animation: none;
+  }
+}

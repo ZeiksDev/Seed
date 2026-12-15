@@ -1,0 +1,379 @@
+// Seed — modelo de dados
+// SQLite em desenvolvimento. Para PostgreSQL muda o provider e DATABASE_URL.
+// Campos "enum" são Strings validadas no código (ver src/lib/types.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  passwordHash   String
+  name           String
+  bio            String    @default("")
+  avatarColor    String    @default("peach") // AvatarColor
+  weeklyTime     String? // WeeklyTime
+  goals          String    @default("[]") // JSON Goal[]
+  onboardedAt    DateTime?
+  lastSeenAt     DateTime  @default(now())
+  previousSeenAt DateTime?
+  welcomedBackAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  sessions         Session[]
+  interests        UserInterest[]
+  seed             Seed?
+  roadmaps         Roadmap[]
+  exercises        Exercise[]
+  activityLogs     QuickActivityLog[]
+  projects         Project[]
+  uploads          Upload[]
+  posts            Post[]
+  comments         Comment[]
+  reactions        Reaction[]
+  followers        Follow[]               @relation("followingRel")
+  following        Follow[]               @relation("followerRel")
+  groupMemberships GroupMember[]
+  challengeEntries ChallengeParticipant[]
+  milestones       Milestone[]
+  conversations    MentorConversation[]
+  notifications    Notification[]         @relation("recipient")
+  actedNotifs      Notification[]         @relation("actor")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model UserInterest {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interestSlug String
+  customName   String? // para interesses "Outro"
+  experience   String   @default("none") // Experience
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, interestSlug])
+  @@index([interestSlug])
+}
+
+model Seed {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String   @default("Broto")
+  character   String   @default("seed") // SeedCharacter
+  color       String   @default("green") // SeedColor
+  customColor String? // hex quando color = "custom"
+  personality String   @default("curious") // SeedPersonality
+  accessories String   @default("[]") // JSON SeedAccessory[]
+  environment String   @default("garden") // SeedEnvironment
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Roadmap {
+  id              String         @id @default(cuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interestSlug    String
+  estimatedMonths Int            @default(12)
+  source          String         @default("template") // "template" | "ai"
+  createdAt       DateTime       @default(now())
+  stages          RoadmapStage[]
+
+  @@unique([userId, interestSlug])
+}
+
+model RoadmapStage {
+  id          String     @id @default(cuid())
+  roadmapId   String
+  roadmap     Roadmap    @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  order       Int
+  title       String
+  description String     @default("")
+  status      String     @default("locked") // StageStatus
+  startedAt   DateTime?
+  completedAt DateTime?
+  exercises   Exercise[]
+
+  @@index([roadmapId, order])
+}
+
+model Exercise {
+  id            String               @id @default(cuid())
+  userId        String
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stageId       String?
+  stage         RoadmapStage?        @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  interestSlug  String
+  templateKey   String?
+  source        String               @default("template") // "template" | "ai"
+  title         String
+  objective     String
+  learn         String               @default("") // texto da fase Aprender
+  steps         String               @default("[]") // JSON {text,done}[]
+  createPrompt  String               @default("")
+  reflectPrompt String               @default("")
+  hints         String               @default("[]") // JSON string[] (3 pistas progressivas)
+  durationMin   Int                  @default(20)
+  phase         String               @default("learn") // ExercisePhase
+  reflection    String?
+  startedAt     DateTime             @default(now())
+  completedAt   DateTime?
+  updatedAt     DateTime             @updatedAt
+  posts         Post[]
+  conversations MentorConversation[]
+
+  @@index([userId, completedAt])
+  @@index([templateKey])
+}
+
+model QuickActivityLog {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activityKey  String
+  interestSlug String
+  durationSec  Int      @default(0)
+  note         String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Project {
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interestSlug  String
+  title         String
+  description   String         @default("")
+  status        String         @default("in_progress") // ProjectStatus
+  coverUploadId String?
+  cover         Upload?        @relation("projectCover", fields: [coverUploadId], references: [id], onDelete: SetNull)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  finishedAt    DateTime?
+  entries       ProjectEntry[]
+  posts         Post[]
+
+  @@index([userId, createdAt])
+}
+
+model ProjectEntry {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  note      String   @default("")
+  uploadId  String?
+  upload    Upload?  @relation(fields: [uploadId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model Upload {
+  id           String           @id @default(cuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storageKey   String           @unique
+  mimeType     String
+  size         Int
+  originalName String
+  createdAt    DateTime         @default(now())
+  postLinks    PostAttachment[]
+  entries      ProjectEntry[]
+  coverOf      Project[]        @relation("projectCover")
+}
+
+model Post {
+  id            String           @id @default(cuid())
+  authorId      String
+  author        User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  type          String // PostType
+  body          String
+  interestSlug  String?
+  exerciseId    String?
+  exercise      Exercise?        @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
+  projectId     String?
+  project       Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  groupId       String?
+  group         Group?           @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  challengeId   String?
+  challenge     Challenge?       @relation(fields: [challengeId], references: [id], onDelete: SetNull)
+  wantsCritique Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  attachments   PostAttachment[]
+  comments      Comment[]
+  reactions     Reaction[]
+  notifications Notification[]
+
+  @@index([createdAt])
+  @@index([type, createdAt])
+  @@index([authorId, createdAt])
+}
+
+model PostAttachment {
+  id       String @id @default(cuid())
+  postId   String
+  post     Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  uploadId String
+  upload   Upload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  postId     String
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body       String
+  isSolution Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([postId, createdAt])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String // ReactionKind
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId, kind])
+  @@index([userId])
+}
+
+model Follow {
+  followerId  String
+  follower    User     @relation("followerRel", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User     @relation("followingRel", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@id([followerId, followingId])
+}
+
+// "Crescer Juntos": pequenos grupos de pessoas no mesmo interesse e etapa.
+model Group {
+  id           String        @id @default(cuid())
+  interestSlug String
+  stageOrder   Int
+  name         String
+  goal         String
+  createdAt    DateTime      @default(now())
+  members      GroupMember[]
+  posts        Post[]
+
+  @@index([interestSlug, stageOrder])
+}
+
+model GroupMember {
+  groupId  String
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime @default(now())
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+model Challenge {
+  id           String                 @id @default(cuid())
+  slug         String                 @unique
+  title        String
+  description  String
+  emoji        String                 @default("🌱")
+  interestSlug String?
+  startsAt     DateTime
+  endsAt       DateTime
+  createdAt    DateTime               @default(now())
+  participants ChallengeParticipant[]
+  posts        Post[]
+}
+
+model ChallengeParticipant {
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt    DateTime  @default(now())
+  completedAt DateTime?
+
+  @@id([challengeId, userId])
+}
+
+model Milestone {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key          String // ver src/lib/content/achievements.ts
+  title        String
+  emoji        String
+  interestSlug String?
+  achievedAt   DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([userId, achievedAt])
+}
+
+model MentorConversation {
+  id         String          @id @default(cuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exerciseId String?
+  exercise   Exercise?       @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
+  title      String          @default("Conversa com o mentor")
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  messages   MentorMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model MentorMessage {
+  id             String             @id @default(cuid())
+  conversationId String
+  conversation   MentorConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String // "user" | "assistant"
+  content        String
+  hintLevel      Int?
+  createdAt      DateTime           @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation("recipient", fields: [userId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?     @relation("actor", fields: [actorId], references: [id], onDelete: SetNull)
+  type      String // NotificationType
+  postId    String?
+  post      Post?     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
