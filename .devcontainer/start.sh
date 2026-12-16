@@ -47,6 +47,9 @@ echo "=========================================================="
 echo " Seed a arrancar. Abre no browser:"
 echo "   ${URL}"
 echo " Conta demo: demo@seed.app / seed1234"
+if [ -z "$CODESPACE_NAME" ] && [ -d /workspaces/.codespaces ]; then
+  echo " AVISO: nome do codespace não encontrado (login/registo vão falhar)."
+fi
 echo " Mentor: ${MENTOR}"
 echo " Erros do servidor aparecem aqui e em ${LOG}"
 echo "=========================================================="

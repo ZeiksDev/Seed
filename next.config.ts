@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { NextConfig } from "next";
 
 // GitHub Codespaces: o reencaminhamento de portas altera o Host, por isso as Server Actions
@@ -24,6 +24,13 @@ const codespaceName = codespaceVar("CODESPACE_NAME");
 const forwardingDomain = codespaceVar("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN");
 const codespaceOrigin =
   codespaceName && forwardingDomain ? `${codespaceName}-${process.env.PORT || "3000"}.${forwardingDomain}` : null;
+
+// Diagnóstico no arranque (só dentro de um Codespace): qual origem foi autorizada.
+if (codespaceOrigin) {
+  console.info(`[seed] Codespaces: formulários autorizados para https://${codespaceOrigin}`);
+} else if (process.env.CODESPACES === "true" || existsSync("/workspaces/.codespaces")) {
+  console.warn("[seed] Codespaces: nome do codespace não encontrado — o login e o registo vão falhar.");
+}
 
 const nextConfig: NextConfig = {
   // The app is almost entirely per-user (session cookies), so classic dynamic
