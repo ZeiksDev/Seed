@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -98,6 +98,21 @@ export async function requireUser() {
 export async function requireOnboardedUser() {
   const user = await requireUser();
   if (!user.onboardedAt) redirect("/onboarding");
+  return user;
+}
+
+/** Papel de administrador. A verificação é feita sempre no servidor, a partir da base de dados. */
+export function isAdmin(user: { role: string } | null | undefined): boolean {
+  return user?.role === "admin";
+}
+
+/**
+ * Exige sessão de administrador. Sem sessão → /entrar; sessão sem permissão → 404
+ * (não revelamos a existência do painel a quem não tem acesso).
+ */
+export async function requireAdmin() {
+  const user = await requireUser();
+  if (!isAdmin(user)) notFound();
   return user;
 }
 

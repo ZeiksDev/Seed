@@ -13,7 +13,11 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test": "tsx --test tests/unit/*.test.ts",
+    "admin:create": "tsx --conditions=react-server scripts/create-admin.ts",
+    "db:sync-content": "SEED_SYNC=1 prisma db seed",
+    "content:validate": "tsx scripts/validate-content.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

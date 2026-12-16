@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import { getAchievement } from "../content";
+import { getAchievement } from "../learning/achievements";
 import { notify } from "./notifications";
 
 /** Atribui uma conquista (idempotente). Devolve a conquista se for nova. */
@@ -22,9 +22,10 @@ export async function awardMilestone(userId: string, key: string, interestSlug?:
 
 /** Recalcula conquistas baseadas em contagens. Seguro de chamar sempre que algo muda. */
 export async function refreshMilestones(userId: string) {
-  const [exercisesDone, projectsFinished, projects, posts, showcases, questions, helpedAuthors, solutions, challenges, activities] =
+  const [exercisesDone, lessonsDone, projectsFinished, projects, posts, showcases, questions, helpedAuthors, solutions, challenges] =
     await Promise.all([
-      db.exercise.count({ where: { userId, completedAt: { not: null } } }),
+      db.exerciseProgress.count({ where: { userId, solvedAt: { not: null } } }),
+      db.lessonProgress.count({ where: { userId, completedAt: { not: null } } }),
       db.project.count({ where: { userId, status: "finished" } }),
       db.project.count({ where: { userId } }),
       db.post.count({ where: { authorId: userId } }),
@@ -36,15 +37,15 @@ export async function refreshMilestones(userId: string) {
       }),
       db.comment.count({ where: { authorId: userId, isSolution: true } }),
       db.challengeParticipant.count({ where: { userId } }),
-      db.quickActivityLog.count({ where: { userId } }),
     ]);
 
   const helped = new Set(helpedAuthors.map((c) => c.post.authorId)).size;
   const checks: [boolean, string][] = [
-    [activities >= 1, "first-activity"],
     [exercisesDone >= 1, "first-exercise"],
-    [exercisesDone >= 5, "exercises-5"],
-    [exercisesDone >= 15, "exercises-15"],
+    [exercisesDone >= 10, "exercises-10"],
+    [exercisesDone >= 30, "exercises-30"],
+    [lessonsDone >= 1, "first-lesson"],
+    [lessonsDone >= 5, "lessons-5"],
     [posts >= 1, "first-post"],
     [showcases >= 1, "first-showcase"],
     [questions >= 1, "first-question"],

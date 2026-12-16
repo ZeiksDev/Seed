@@ -24,12 +24,20 @@ export type SeedAccessory = (typeof SEED_ACCESSORIES)[number];
 export const SEED_ENVIRONMENTS = ["garden", "bedroom", "workshop", "studio"] as const;
 export type SeedEnvironment = (typeof SEED_ENVIRONMENTS)[number];
 
-export const STAGE_STATUSES = ["locked", "current", "done"] as const;
-export type StageStatus = (typeof STAGE_STATUSES)[number];
+export const USER_ROLES = ["user", "admin"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
 
-// Sistema de progressão universal da Seed
-export const EXERCISE_PHASES = ["learn", "experiment", "create", "share", "reflect", "done"] as const;
-export type ExercisePhase = (typeof EXERCISE_PHASES)[number];
+/** Estado editorial do conteúdo gerido no backoffice. Só "published" aparece na app. */
+export const CONTENT_STATUSES = ["draft", "published", "archived"] as const;
+export type ContentStatus = (typeof CONTENT_STATUSES)[number];
+
+/** Cores de destaque disponíveis para passatempos (classes `bg-tint-*` no tema). */
+export const TINTS = ["peach", "purple", "blue", "teal", "yellow", "pink", "green"] as const;
+export type Tint = (typeof TINTS)[number];
+
+/** Estado de uma lição no percurso de uma pessoa (derivado do progresso real). */
+export const LESSON_STATES = ["locked", "current", "done"] as const;
+export type LessonState = (typeof LESSON_STATES)[number];
 
 export const PROJECT_STATUSES = ["in_progress", "finished", "paused"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
@@ -55,7 +63,6 @@ export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export const AVATAR_COLORS = ["peach", "blue", "purple", "yellow", "green"] as const;
 export type AvatarColor = (typeof AVATAR_COLORS)[number];
 
-export type ExerciseStep = { text: string; done: boolean };
 
 export function isOneOf<T extends readonly string[]>(list: T, value: unknown): value is T[number] {
   return typeof value === "string" && (list as readonly string[]).includes(value);

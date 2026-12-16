@@ -7,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -15,6 +15,8 @@ model User {
   id             String    @id @default(cuid())
   email          String    @unique
   passwordHash   String
+  /// "user" | "admin" — verificado sempre no servidor (ver src/lib/auth.ts).
+  role           String    @default("user")
   name           String
   bio            String    @default("")
   avatarColor    String    @default("peach") // AvatarColor
@@ -29,9 +31,9 @@ model User {
   sessions         Session[]
   interests        UserInterest[]
   seed             Seed?
-  roadmaps         Roadmap[]
-  exercises        Exercise[]
-  activityLogs     QuickActivityLog[]
+  exerciseProgress ExerciseProgress[]
+  attempts         ExerciseAttempt[]
+  lessonProgress   LessonProgress[]
   projects         Project[]
   uploads          Upload[]
   posts            Post[]
@@ -86,79 +88,6 @@ model Seed {
   updatedAt   DateTime @updatedAt
 }
 
-model Roadmap {
-  id              String         @id @default(cuid())
-  userId          String
-  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  interestSlug    String
-  estimatedMonths Int            @default(12)
-  source          String         @default("template") // "template" | "ai"
-  createdAt       DateTime       @default(now())
-  stages          RoadmapStage[]
-
-  @@unique([userId, interestSlug])
-}
-
-model RoadmapStage {
-  id          String     @id @default(cuid())
-  roadmapId   String
-  roadmap     Roadmap    @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
-  order       Int
-  title       String
-  description String     @default("")
-  status      String     @default("locked") // StageStatus
-  startedAt   DateTime?
-  completedAt DateTime?
-  exercises   Exercise[]
-
-  @@index([roadmapId, order])
-}
-
-model Exercise {
-  id             String               @id @default(cuid())
-  userId         String
-  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  stageId        String?
-  stage          RoadmapStage?        @relation(fields: [stageId], references: [id], onDelete: SetNull)
-  interestSlug   String
-  templateKey    String?
-  source         String               @default("template") // "template" | "ai"
-  title          String
-  objective      String
-  learn          String               @default("") // texto da fase Aprender
-  steps          String               @default("[]") // JSON {text,done}[]
-  createPrompt   String               @default("")
-  reflectPrompt  String               @default("")
-  hints          String               @default("[]") // JSON string[] (3 pistas progressivas)
-  durationMin    Int                  @default(20)
-  phase          String               @default("learn") // ExercisePhase
-  reflection     String?
-  resultNote     String? // o que a pessoa criou na fase Criar
-  resultUploadId String?
-  resultUpload   Upload?              @relation("exerciseResult", fields: [resultUploadId], references: [id], onDelete: SetNull)
-  startedAt      DateTime             @default(now())
-  completedAt    DateTime?
-  updatedAt      DateTime             @updatedAt
-  posts          Post[]
-  conversations  MentorConversation[]
-
-  @@index([userId, completedAt])
-  @@index([templateKey])
-}
-
-model QuickActivityLog {
-  id           String   @id @default(cuid())
-  userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  activityKey  String
-  interestSlug String
-  durationSec  Int      @default(0)
-  note         String?
-  createdAt    DateTime @default(now())
-
-  @@index([userId, createdAt])
-}
-
 model Project {
   id            String         @id @default(cuid())
   userId        String
@@ -191,18 +120,17 @@ model ProjectEntry {
 }
 
 model Upload {
-  id              String           @id @default(cuid())
-  userId          String
-  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  storageKey      String           @unique
-  mimeType        String
-  size            Int
-  originalName    String
-  createdAt       DateTime         @default(now())
-  postLinks       PostAttachment[]
-  entries         ProjectEntry[]
-  coverOf         Project[]        @relation("projectCover")
-  exerciseResults Exercise[]       @relation("exerciseResult")
+  id           String           @id @default(cuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storageKey   String           @unique
+  mimeType     String
+  size         Int
+  originalName String
+  createdAt    DateTime         @default(now())
+  postLinks    PostAttachment[]
+  entries      ProjectEntry[]
+  coverOf      Project[]        @relation("projectCover")
 }
 
 model Post {
@@ -380,4 +308,155 @@ model Notification {
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Conteúdo gerido no backoffice. Estados: "draft" | "published" | "archived"
+// (ver CONTENT_STATUSES em src/lib/types.ts). A app só mostra "published";
+// rascunhos e arquivados só aparecem no backoffice (/admin).
+// ---------------------------------------------------------------------------
+
+model Hobby {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  emoji       String    @default("🌱")
+  tint        String    @default("green") // Tint (ver src/lib/types.ts)
+  tagline     String    @default("")
+  description String    @default("")
+  status      String    @default("draft")
+  position    Int       @default(0)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  lessons     Lesson[]
+  examples    Example[]
+
+  @@index([status, position])
+}
+
+model Lesson {
+  id               String           @id @default(cuid())
+  /// Chave estável do conteúdo inicial (prisma/content); nula para lições criadas no backoffice.
+  key              String?          @unique
+  hobbyId          String
+  hobby            Hobby            @relation(fields: [hobbyId], references: [id], onDelete: Cascade)
+  title            String
+  summary          String           @default("")
+  /// Texto curto "Aprender" mostrado antes dos exercícios.
+  intro            String           @default("")
+  estimatedMinutes Int              @default(5)
+  position         Int              @default(0)
+  status           String           @default("draft")
+  publishedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  exercises        Exercise[]
+  examples         Example[]
+  progress         LessonProgress[]
+
+  @@index([hobbyId, status, position])
+}
+
+model Exercise {
+  id            String               @id @default(cuid())
+  key           String?              @unique
+  lessonId      String
+  lesson        Lesson               @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  /// ExerciseType: multiple_choice | order_steps | predict_output | fix_snippet | fill_blank
+  type          String
+  title         String
+  prompt        String
+  /// Excerto de código ou texto mostrado no exercício (opcional).
+  code          String?
+  language      String? // "luau" | "javascript" | "python" | "html" | "css" | "text"
+  /// "plain" | "editor" | "terminal" — moldura visual simulada (nunca executa código).
+  presentation  String               @default("plain")
+  /// Dados específicos do tipo, com a solução. Nunca é enviado ao browser antes da resposta.
+  data          Json
+  explanation   String
+  hints         Json                 @default("[]")
+  position      Int                  @default(0)
+  status        String               @default("draft")
+  publishedAt   DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  attempts      ExerciseAttempt[]
+  progress      ExerciseProgress[]
+  examples      Example[]
+  posts         Post[]
+  conversations MentorConversation[]
+
+  @@index([lessonId, status, position])
+}
+
+/// Exemplos criados no backoffice (soluções comentadas, mini-projetos de referência).
+/// Mostrados sempre identificados como exemplo e NUNCA contados em métricas ou na atividade real.
+model Example {
+  id          String    @id @default(cuid())
+  key         String?   @unique
+  hobbyId     String?
+  hobby       Hobby?    @relation(fields: [hobbyId], references: [id], onDelete: SetNull)
+  lessonId    String?
+  lesson      Lesson?   @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  exerciseId  String?
+  exercise    Exercise? @relation(fields: [exerciseId], references: [id], onDelete: SetNull)
+  title       String
+  body        String
+  code        String?
+  language    String?
+  authorLabel String    @default("Equipa Seed")
+  status      String    @default("draft")
+  position    Int       @default(0)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, hobbyId])
+}
+
+// ---------------------------------------------------------------------------
+// Progresso real de cada pessoa
+// ---------------------------------------------------------------------------
+
+model ExerciseAttempt {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exerciseId String
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  answer     Json
+  correct    Boolean
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([exerciseId, createdAt])
+}
+
+model ExerciseProgress {
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exerciseId  String
+  exercise    Exercise  @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  attempts    Int       @default(0)
+  solvedAt    DateTime?
+  lastCorrect Boolean   @default(false)
+  lastAnswer  Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@id([userId, exerciseId])
+  @@index([userId, solvedAt])
+}
+
+model LessonProgress {
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId    String
+  lesson      Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@id([userId, lessonId])
+  @@index([userId, completedAt])
 }
