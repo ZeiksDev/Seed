@@ -1,0 +1,36 @@
+# Ambiente do GitHub Codespaces / Dev Containers: a app (Node 22) e o PostgreSQL 16.
+# A app partilha a rede do serviço "db", por isso a base de dados está em localhost:5432
+# e a porta 3000 da app é reencaminhada a partir do mesmo espaço de rede.
+# As credenciais "seed" só existem dentro deste ambiente de desenvolvimento.
+name: seed-devcontainer
+
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm
+    volumes:
+      - ../..:/workspaces:cached
+    # Mantém o contentor ativo; o VS Code / Codespaces liga-se a ele e corre os comandos do devcontainer.json.
+    command: sleep infinity
+    network_mode: service:db
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: seed
+      POSTGRES_PASSWORD: seed
+      POSTGRES_DB: seed
+    volumes:
+      - seed-devcontainer-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seed -d seed"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  seed-devcontainer-db:

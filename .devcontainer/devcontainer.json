@@ -1,14 +1,28 @@
 {
   "name": "Seed",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "runServices": ["app", "db"],
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "shutdownAction": "stopCompose",
   "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "containerEnv": {
+    "DATABASE_URL": "postgresql://seed:seed@localhost:5432/seed?schema=public"
+  },
   "forwardPorts": [3000],
   "portsAttributes": {
-    "3000": { "label": "Seed", "onAutoForward": "openBrowserOnce" }
+    "3000": { "label": "Seed", "onAutoForward": "openBrowserOnce" },
+    "5432": { "label": "PostgreSQL", "onAutoForward": "ignore" }
   },
   "secrets": {
     "ANTHROPIC_API_KEY": {
       "description": "Chave da API da Anthropic para o mentor IA (opcional: sem ela, o mentor usa as pistas offline)."
+    },
+    "ADMIN_EMAIL": {
+      "description": "Opcional: email do primeiro administrador. Com ADMIN_PASSWORD, a conta é criada (ou promovida) ao preparar o Codespace."
+    },
+    "ADMIN_PASSWORD": {
+      "description": "Opcional: palavra-passe do primeiro administrador (mínimo 10 caracteres). Só é usada para criar a conta se ainda não existir."
     }
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",

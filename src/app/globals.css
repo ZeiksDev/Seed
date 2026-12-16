@@ -94,3 +94,154 @@ body {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   Motion — durações, curvas e animações leves partilhadas.
+   Regras: nada bloqueia a interação (são só CSS, sem esperas no código) e,
+   com "reduzir movimento", tudo fica instantâneo.
+   ========================================================================== */
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 360ms;
+  --motion-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes seed-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes seed-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes seed-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Resposta certa: pequeno "salto" positivo. */
+@keyframes seed-correct-pop {
+  0% {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.015);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Resposta errada: abanão curto e suave (nunca repetido). */
+@keyframes seed-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+/* Barra de progresso a encher a partir da esquerda ao aparecer. */
+@keyframes seed-progress-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.motion-fade-in {
+  animation: seed-fade-in var(--motion-base) var(--motion-ease-out) both;
+}
+.motion-slide-up {
+  animation: seed-slide-up var(--motion-slow) var(--motion-ease-out) both;
+}
+.motion-sheet-up {
+  animation: seed-sheet-up var(--motion-slow) var(--motion-ease-out) both;
+}
+.motion-correct {
+  animation: seed-correct-pop var(--motion-slow) var(--motion-ease-spring) both;
+}
+.motion-wrong {
+  animation: seed-shake var(--motion-slow) var(--motion-ease-in-out) both;
+}
+.motion-progress {
+  transform-origin: left center;
+  transition: width var(--motion-slow) var(--motion-ease-out);
+  animation: seed-progress-fill var(--motion-slow) var(--motion-ease-out) both;
+}
+/* Botões e cartões interativos: resposta imediata ao toque/clique. */
+.motion-press {
+  transition:
+    transform var(--motion-fast) var(--motion-ease-out),
+    background-color var(--motion-base) var(--motion-ease-out),
+    border-color var(--motion-base) var(--motion-ease-out),
+    box-shadow var(--motion-base) var(--motion-ease-out),
+    color var(--motion-base) var(--motion-ease-out);
+}
+.motion-press:active:not(:disabled) {
+  transform: scale(0.985);
+}
+/* Escalonar entradas de listas: style={{ "--motion-delay": "40ms" }} (só estética, não bloqueia). */
+.motion-stagger {
+  animation-delay: var(--motion-delay, 0ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+  }
+  .motion-fade-in,
+  .motion-slide-up,
+  .motion-sheet-up,
+  .motion-correct,
+  .motion-wrong,
+  .motion-progress,
+  .motion-stagger {
+    animation: none !important;
+  }
+  .motion-press,
+  .motion-progress {
+    transition: none !important;
+  }
+  .motion-press:active:not(:disabled) {
+    transform: none;
+  }
+}

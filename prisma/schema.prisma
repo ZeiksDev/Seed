@@ -1,5 +1,5 @@
 // Seed — modelo de dados
-// SQLite em desenvolvimento. Para PostgreSQL muda o provider e DATABASE_URL.
+// PostgreSQL (local: docker-compose.yml ou .devcontainer; produção: qualquer PostgreSQL 14+).
 // Campos "enum" são Strings validadas no código (ver src/lib/types.ts).
 
 generator client {

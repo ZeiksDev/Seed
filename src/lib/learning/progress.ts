@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { gradeExercise, type GradeResult } from "@/lib/exercises/grade";
+import { gradeExercise, parseAnswer, type GradeResult } from "@/lib/exercises/grade";
 import { isExerciseType } from "@/lib/exercises/schema";
 import { getHobbyPath, PUBLISHED } from "./catalog";
 import { awardMilestone, refreshMilestones } from "@/lib/services/milestones";
@@ -48,7 +48,8 @@ export async function submitAnswer(userId: string, exerciseId: string, rawAnswer
   }
 
   const result = gradeExercise(exercise, rawAnswer); // lança InvalidAnswerError
-  const answerJson = rawAnswer as Prisma.InputJsonValue;
+  // Guarda só a resposta validada (sem chaves extra vindas do browser).
+  const answerJson = parseAnswer(exercise.type, rawAnswer) as Prisma.InputJsonValue;
   const now = new Date();
 
   const { progress, firstSolve } = await db.$transaction(async (tx) => {
