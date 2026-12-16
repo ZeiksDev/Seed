@@ -50,6 +50,18 @@ npm run dev                 # http://localhost:3000
 
 Abre `http://localhost:3000` no browser (ou no telemóvel, na mesma rede, com o IP do computador).
 
+## Testar no telemóvel com GitHub Codespaces
+
+Sem computador: o Codespaces corre a Seed num servidor do GitHub e dá um link que abre no browser do telemóvel.
+
+1. (Opcional, para o mentor IA) Em **github.com/settings/codespaces** → **New secret**: nome `ANTHROPIC_API_KEY`, valor = a tua chave, acesso ao repositório `Seed`.
+2. No repositório: **Code** → **Codespaces** → **Create codespace on main**.
+3. Espera pela instalação (alguns minutos na primeira vez: dependências, base de dados de demonstração e build).
+4. No terminal aparece **"Seed a arrancar. Abre no browser: https://…app.github.dev"**: abre esse link (ou separador **Ports** → porta 3000 → ícone do globo).
+5. Entra com `demo@seed.app` / `seed1234`.
+
+O codespace para sozinho após ~30 minutos sem uso; para voltar, abre‑o em **github.com/codespaces** e a app arranca de novo. A configuração está em `.devcontainer/`.
+
 ## Contas de demonstração
 
 Depois de `npm run db:seed` (todas as pessoas são fictícias; palavra-passe de todas: **`seed1234`**):
