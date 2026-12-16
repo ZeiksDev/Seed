@@ -60,6 +60,8 @@ Sem computador: o Codespaces corre a Seed num servidor do GitHub e dá um link q
 4. No terminal aparece **"Seed a arrancar. Abre no browser: https://…app.github.dev"**: abre esse link (ou separador **Ports** → porta 3000 → ícone do globo).
 5. Entra com `demo@seed.app` / `seed1234`.
 
+Se o login ou o registo mostrarem "Algo correu mal", no terminal do codespace corre `git pull && bash .devcontainer/start.sh` (reinicia a app; os erros aparecem no terminal e em `.devcontainer/seed.log`).
+
 O codespace para sozinho após ~30 minutos sem uso; para voltar, abre‑o em **github.com/codespaces** e a app arranca de novo. A configuração está em `.devcontainer/`.
 
 ## Contas de demonstração
