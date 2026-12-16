@@ -5,6 +5,7 @@ import { requireOnboardedUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { postVisibleTo } from "@/lib/services/community";
 import { MarkRead } from "./mark-read";
 
 export const metadata: Metadata = { title: "Notificações" };
@@ -19,8 +20,9 @@ const TYPE_EMOJI: Record<string, string> = {
   challenge: "🏁",
 };
 
-function linkFor(n: { type: string; postId: string | null; actorId: string | null }) {
-  if (n.postId) return `/comunidade/${n.postId}`;
+function linkFor(n: { type: string; postId: string | null; actorId: string | null }, visiblePosts: Set<string>) {
+  // Só ligamos a publicações que a pessoa ainda pode ver (ex.: saiu do grupo onde foi partilhada).
+  if (n.postId && visiblePosts.has(n.postId)) return `/comunidade/${n.postId}`;
   if (n.type === "follow" && n.actorId) return `/perfil/${n.actorId}`;
   if (n.type === "milestone") return "/crescer/evolucao";
   if (n.type === "group") return "/grupo";
@@ -38,6 +40,12 @@ export default async function NotificationsPage() {
     include: { actor: { select: { id: true, name: true, avatarColor: true } } },
   });
   const unread = notifications.filter((n) => !n.readAt).length;
+  const postIds = [...new Set(notifications.flatMap((n) => (n.postId ? [n.postId] : [])))];
+  const visiblePosts = new Set(
+    postIds.length
+      ? (await db.post.findMany({ where: { id: { in: postIds }, ...postVisibleTo(user.id) }, select: { id: true } })).map((p) => p.id)
+      : [],
+  );
 
   return (
     <>
@@ -60,7 +68,7 @@ export default async function NotificationsPage() {
       ) : (
         <ul className="space-y-2">
           {notifications.map((n) => {
-            const href = linkFor(n);
+            const href = linkFor(n, visiblePosts);
             const isNew = !n.readAt;
             const content = (
               <>

@@ -14,7 +14,7 @@ import { MilestoneToasts } from "./milestone-toasts";
 import { RichText } from "./rich-text";
 import { ExerciseSessionProvider, useExerciseSession } from "./session";
 import { StepIndicator } from "./step-indicator";
-import type { CompletionInfo, GradeAction, PlayerLessonView } from "./types";
+import type { CompletionInfo, GradeAction, PlayerLessonView, RevealAction } from "./types";
 import { useReducedMotion } from "./use-reduced-motion";
 
 // Leitor de lições: introdução → exercícios um a um → resumo final.
@@ -28,6 +28,8 @@ export type LessonPlayerProps = {
   lesson: PlayerLessonView;
   /** Server Action que corrige (app: guarda progresso; backoffice: só corrige). */
   grade: GradeAction;
+  /** Server Action que mostra a solução depois de errar (app). Na pré-visualização a solução vem com a correção. */
+  reveal?: RevealAction;
   mode?: "app" | "preview";
   initialExerciseId?: string | null;
   completion: CompletionInfo;
@@ -48,6 +50,7 @@ export type LessonPlayerProps = {
 export function LessonPlayer({
   lesson,
   grade,
+  reveal,
   mode = "app",
   initialExerciseId,
   completion,
@@ -56,7 +59,7 @@ export function LessonPlayer({
   wide = true,
 }: LessonPlayerProps) {
   return (
-    <ExerciseSessionProvider lesson={lesson} grade={grade} mode={mode} initialExerciseId={initialExerciseId}>
+    <ExerciseSessionProvider lesson={lesson} grade={grade} reveal={reveal} mode={mode} initialExerciseId={initialExerciseId}>
       <PlayerLayout completion={completion} assistantSlot={assistantSlot} banner={banner} wide={wide} />
       <MilestoneToasts />
     </ExerciseSessionProvider>
@@ -409,7 +412,7 @@ function statusLabel(status: string) {
 
 function DoneView({ completion }: { completion: CompletionInfo }) {
   const session = useExerciseSession();
-  const { lesson, solvedCount, total, allSolved, entries, goTo, mode, earnedMilestones } = session;
+  const { lesson, solvedCount, total, allSolved, entries, goTo, mode, earnedMilestones, examples } = session;
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: false });
@@ -489,13 +492,14 @@ function DoneView({ completion }: { completion: CompletionInfo }) {
         </section>
       )}
 
-      {allSolved && lesson.examples.length > 0 && (
+      {/* Na app o servidor só envia os exemplos depois de a lição estar concluída. */}
+      {(allSolved || mode === "app") && examples.length > 0 && (
         <section aria-labelledby="exemplos-licao" className="mt-6">
           <h2 id="exemplos-licao" className="text-[17px] font-bold text-ink">
             Exemplos da equipa
           </h2>
           <p className="mt-1 mb-3 text-[14px] text-muted">Soluções comentadas pela equipa Seed — não são respostas da comunidade.</p>
-          <ExamplesList examples={lesson.examples} />
+          <ExamplesList examples={examples} />
         </section>
       )}
 

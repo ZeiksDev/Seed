@@ -57,14 +57,26 @@ export const LANGUAGE_LABELS: Record<CodeLanguage, string> = {
 
 export const MAX_HINTS = 3;
 
-/** Id novo e único (a, b, c… para opções; p1, p2… para passos). */
+/** 6 caracteres aleatórios em base 36 (crypto do browser/Node quando existe). */
+function randomSuffix(): string {
+  const bytes = new Uint8Array(6);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => (b % 36).toString(36)).join("");
+}
+
+/**
+ * Id novo e único: a, b, c… para opções; para passos, "s" + 6 caracteres aleatórios (ex.: sk3x9qa),
+ * para que os ids não revelem a ordem certa (defesa extra — o browser já só recebe fichas opacas).
+ */
 export function nextId(existing: string[], kind: "option" | "step"): string {
   const used = new Set(existing);
   if (kind === "option") {
     for (const letter of "abcdefghijklmnopqrstuvwxyz") if (!used.has(letter)) return letter;
+    for (let n = 1; ; n++) if (!used.has(`o${n}`)) return `o${n}`;
   }
-  for (let n = 1; ; n++) {
-    const id = `${kind === "option" ? "o" : "p"}${n}`;
+  for (;;) {
+    const id = `s${randomSuffix()}`;
     if (!used.has(id)) return id;
   }
 }

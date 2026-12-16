@@ -10,7 +10,7 @@
 
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -392,6 +392,16 @@ test("3. admin: criar exercício em rascunho, publicar e arquivar (visibilidade 
   await a.goto("/admin");
   await a.getByRole("heading", { level: 1 }).first().waitFor();
   assert.equal(await a.getByText("Não encontrámos esta página").count(), 0);
+
+  // Controlo do fluxo 2: a mesma forma de invocar uma Server Action funciona com sessão de admin
+  // (pedido inofensivo, recusado pela regra de negócio), por isso o 404 do não-admin vem da permissão.
+  const roleAction = adminAction("setUserRoleAction");
+  if (roleAction) {
+    const r = await invokeServerAction(adminCtx, "/admin/pessoas", roleAction, [{ userId: admin.id, role: "user" }]);
+    assert.equal(r.status, 200);
+    assert.ok(r.body.includes("Não podes alterar o teu próprio papel"), "a ação devia correr para o admin");
+    report.flow2control = { adminInvocationStatus: r.status };
+  }
 
   // Navegar pelo backoffice até à primeira lição de Roblox e criar um exercício.
   await a.goto("/admin/passatempos");

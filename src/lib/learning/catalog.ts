@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import type { LessonState, Tint } from "@/lib/types";
 import { isExerciseType, type ExerciseType } from "@/lib/exercises/schema";
 import { toPlayerExercise, type PlayerExercise } from "@/lib/exercises/public";
+import { awardMilestone, refreshMilestones } from "@/lib/services/milestones";
 
 // Leitura do conteúdo publicado e do percurso de cada pessoa.
 // Regra de visibilidade: a app só vê conteúdo "published" cujo passatempo e lição também
@@ -74,11 +75,46 @@ export type HobbyPath = {
 };
 
 /**
+ * Guarda `completedAt` nas lições que já estão todas resolvidas mas ainda não foram dadas como
+ * concluídas (ex.: o único exercício por resolver foi arquivado). Uma só escrita em lote, e só
+ * quando há algo a guardar; atribui as conquistas e os desafios como uma conclusão normal.
+ */
+async function persistCompletedLessons(userId: string, hobbySlug: string, lessons: PathLesson[]) {
+  const pending = lessons.filter((l) => l.total > 0 && l.solved === l.total && !l.completedAt);
+  if (pending.length === 0) return;
+  const now = new Date();
+  const ids = pending.map((l) => l.id);
+  try {
+    const [created, updated] = await db.$transaction([
+      db.lessonProgress.createMany({ data: ids.map((lessonId) => ({ userId, lessonId, completedAt: now })), skipDuplicates: true }),
+      db.lessonProgress.updateMany({ where: { userId, lessonId: { in: ids }, completedAt: null }, data: { completedAt: now } }),
+    ]);
+    for (const lesson of pending) lesson.completedAt = now;
+    if (created.count + updated.count === 0) return; // outro pedido já as concluiu
+    await refreshMilestones(userId);
+    if (lessons.every((l) => l.solved === l.total)) await awardMilestone(userId, "first-hobby-path", hobbySlug);
+    // Import dinâmico: challenges.ts importa este módulo.
+    const { syncUserChallenges } = await import("@/lib/services/challenges");
+    await syncUserChallenges(userId);
+  } catch (error) {
+    // Nunca impede de ver o percurso; volta a tentar na próxima visita.
+    console.error("[learning] Falha ao concluir lições já resolvidas", error);
+  }
+}
+
+/**
  * Percurso de uma pessoa num passatempo, a partir do progresso real.
  * Uma lição fica desbloqueada quando a anterior foi concluída (completedAt), para que
  * conteúdo novo publicado mais tarde não volte a bloquear o percurso.
+ *
+ * `persistCompletion`: só para o percurso da PRÓPRIA pessoa que está a ver (nunca no de outras
+ * pessoas) — guarda a conclusão de lições já totalmente resolvidas (ver persistCompletedLessons).
  */
-export async function getHobbyPath(userId: string, hobbySlug: string): Promise<HobbyPath | null> {
+export async function getHobbyPath(
+  userId: string,
+  hobbySlug: string,
+  options: { persistCompletion?: boolean } = {},
+): Promise<HobbyPath | null> {
   const hobby = await getPublishedHobby(hobbySlug);
   if (!hobby) return null;
   const lessons = await db.lesson.findMany({
@@ -137,6 +173,8 @@ export async function getHobbyPath(userId: string, hobbySlug: string): Promise<H
     previousCompleted = Boolean(completedAt) || allSolved;
   }
 
+  if (options.persistCompletion) await persistCompletedLessons(userId, hobby.slug, out);
+
   const total = out.reduce((n, l) => n + l.total, 0);
   const solved = out.reduce((n, l) => n + l.solved, 0);
   const currentLesson = out.find((l) => l.state === "current") ?? null;
@@ -166,6 +204,31 @@ export async function getNextExercise(userId: string, hobbySlug?: string | null)
   return null;
 }
 
+export type LessonExampleView = { id: string; title: string; body: string; code: string | null; language: string | null; authorLabel: string };
+
+/**
+ * Exemplos da equipa ligados a uma lição ou aos seus exercícios (soluções comentadas).
+ * Na app só conteúdo publicado, e o exercício ligado (se houver) também tem de estar publicado.
+ * Quem chama decide se a pessoa já os pode ver (só depois de concluir a lição).
+ */
+export async function getLessonExamples(lessonId: string, options: { preview?: boolean } = {}): Promise<LessonExampleView[]> {
+  const visible = options.preview ? { status: { not: "archived" } } : { status: PUBLISHED };
+  const select = { id: true, title: true, body: true, code: true, language: true, authorLabel: true } as const;
+  const [lessonExamples, exerciseExamples] = await Promise.all([
+    db.example.findMany({
+      where: { ...visible, lessonId, OR: [{ exerciseId: null }, { exercise: visible }] },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      select,
+    }),
+    db.example.findMany({
+      where: { ...visible, lessonId: null, exercise: { ...visible, lessonId } },
+      orderBy: { createdAt: "asc" },
+      select,
+    }),
+  ]);
+  return [...lessonExamples, ...exerciseExamples];
+}
+
 export type PlayerLesson = {
   id: string;
   title: string;
@@ -175,8 +238,11 @@ export type PlayerLesson = {
   status: string;
   hobby: HobbySummary;
   exercises: (PlayerExercise & { status: string; solved: boolean; attempts: number })[];
-  /** Exemplos publicados ligados à lição ou aos seus exercícios (sempre identificados como exemplo). */
-  examples: { id: string; title: string; body: string; code: string | null; language: string | null; authorLabel: string }[];
+  /**
+   * Exemplos publicados ligados à lição ou aos seus exercícios (sempre identificados como exemplo).
+   * Na app, vazio até a pessoa concluir a lição (são soluções comentadas).
+   */
+  examples: LessonExampleView[];
 };
 
 /**
@@ -194,27 +260,20 @@ export async function getLessonForPlayer(lessonId: string, viewerId: string, opt
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
         include: { progress: { where: { userId: viewerId } } },
       },
-      examples: {
-        where: preview ? { status: { not: "archived" } } : { status: PUBLISHED },
-        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-      },
     },
   });
   if (!lesson) return null;
+  // Os exemplos são soluções comentadas: na app só vão para o browser depois de a lição estar
+  // concluída (completedAt, ou todos os exercícios visíveis resolvidos por quem vê).
+  let examplesUnlocked = preview;
   if (!preview) {
     if (lesson.status !== PUBLISHED || lesson.hobby.status !== PUBLISHED) return null;
-    const path = await getHobbyPath(viewerId, lesson.hobby.slug);
-    const state = path?.lessons.find((l) => l.id === lesson.id)?.state;
-    if (!state || state === "locked") return null;
+    const path = await getHobbyPath(viewerId, lesson.hobby.slug, { persistCompletion: true });
+    const pathLesson = path?.lessons.find((l) => l.id === lesson.id);
+    if (!pathLesson || pathLesson.state === "locked") return null;
+    examplesUnlocked = Boolean(pathLesson.completedAt) || pathLesson.state === "done";
   }
-  const exerciseExamples = await db.example.findMany({
-    where: {
-      exerciseId: { in: lesson.exercises.map((e) => e.id) },
-      lessonId: null,
-      ...(preview ? { status: { not: "archived" } } : { status: PUBLISHED }),
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const examples = examplesUnlocked ? await getLessonExamples(lesson.id, { preview }) : [];
   return {
     id: lesson.id,
     title: lesson.title,
@@ -239,13 +298,6 @@ export async function getLessonForPlayer(lessonId: string, viewerId: string, opt
         solved: Boolean(e.progress[0]?.solvedAt),
         attempts: e.progress[0]?.attempts ?? 0,
       })),
-    examples: [...lesson.examples, ...exerciseExamples].map((x) => ({
-      id: x.id,
-      title: x.title,
-      body: x.body,
-      code: x.code,
-      language: x.language,
-      authorLabel: x.authorLabel,
-    })),
+    examples,
   };
 }

@@ -1,4 +1,4 @@
-import type { ExerciseAnswerMap, GradeResult } from "@/lib/exercises/grade";
+import type { ExerciseAnswerMap, GradeResult, SolutionView } from "@/lib/exercises/grade";
 import type { PlayerExercise } from "@/lib/exercises/public";
 import type { ExerciseType } from "@/lib/exercises/schema";
 import type { SubmitResult } from "@/lib/learning/progress";
@@ -45,13 +45,19 @@ export type DraftAnswer<T extends ExerciseType = ExerciseType> = ExerciseAnswerM
 /**
  * Resultado de uma resposta. Na app vem de `submitAnswer` (com progresso guardado);
  * na pré-visualização só tem a correção (nada é guardado).
+ * `solution` é null na app depois de errar: pede-se com a `RevealAction`.
  */
-export type PlayerResult = GradeResult & Partial<Omit<SubmitResult, keyof GradeResult>>;
+export type PlayerResult = Omit<GradeResult, "solution"> & { solution: SolutionView | null } & Partial<Omit<SubmitResult, keyof GradeResult>>;
 
 export type GradeActionResult = { ok: true; result: PlayerResult } | { ok: false; error: string };
 
 /** Função (Server Action) que corrige uma resposta. */
 export type GradeAction = (exerciseId: string, answer: unknown) => Promise<GradeActionResult>;
+
+export type RevealActionResult = { ok: true; solution: SolutionView } | { ok: false; error: string };
+
+/** Função (Server Action) que mostra a solução depois de errar (fica registado). */
+export type RevealAction = (exerciseId: string) => Promise<RevealActionResult>;
 
 export type CompletionInfo = {
   /** Lição seguinte do percurso (aparece quando esta lição está concluída). */

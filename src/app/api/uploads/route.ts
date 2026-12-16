@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { clientIp, rateLimit, rateLimitMessage } from "@/lib/rate-limit";
+import { BodyTooLargeError, readLimitedFormData } from "@/lib/http/read-limited";
 import {
   MAX_UPLOAD_BYTES,
   MAX_USER_STORAGE_BYTES,
@@ -14,17 +15,19 @@ import {
 // Margem para os cabeçalhos do multipart à volta do ficheiro.
 const MULTIPART_OVERHEAD = 64 * 1024;
 
+function tooLarge() {
+  return NextResponse.json({ error: "O ficheiro é demasiado grande (máx. 10 MB)." }, { status: 413 });
+}
+
 // POST multipart/form-data { file } → { id, url, kind, name, mimeType }
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sessão expirada." }, { status: 401 });
   if (!user.onboardedAt) return NextResponse.json({ error: "Termina primeiro a criação da tua Seed." }, { status: 403 });
 
-  // Rejeita cedo, antes de ler o corpo para memória.
+  // Rejeita cedo, antes de ler o corpo para memória (o teto volta a ser imposto ao ler o fluxo, abaixo).
   const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD) {
-    return NextResponse.json({ error: "O ficheiro é demasiado grande (máx. 10 MB)." }, { status: 413 });
-  }
+  if (declared > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD) return tooLarge();
 
   const perUser = rateLimit(`upload:${user.id}`, 30, 10 * 60 * 1000);
   const perIp = rateLimit(`upload-ip:${await clientIp()}`, 120, 10 * 60 * 1000);
@@ -44,7 +47,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const form = await request.formData().catch(() => null);
+  // Lê o corpo com teto de bytes: o Content-Length pode faltar ou mentir (ex. envio "chunked").
+  let form: FormData | null;
+  try {
+    form = await readLimitedFormData(request, MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) return tooLarge();
+    form = null;
+  }
   const file = form?.get("file");
   if (!(file instanceof File)) return NextResponse.json({ error: "Nenhum ficheiro recebido." }, { status: 400 });
 

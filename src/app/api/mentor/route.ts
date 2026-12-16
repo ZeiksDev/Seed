@@ -4,12 +4,14 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { BodyTooLargeError, readLimitedJson } from "@/lib/http/read-limited";
 import { classifyAIError, describeAIError, isAIEnabled } from "@/lib/ai/client";
 import {
   buildMessages,
   buildSystem,
   buildTurnInstruction,
   exerciseContextBlock,
+  REVEAL_AFTER_ATTEMPTS,
   freeContextBlock,
   streamAssistantReply,
   type AssistantChunk,
@@ -44,6 +46,8 @@ import {
 
 const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
+/** Teto do corpo JSON (a mensagem tem no máximo ASSISTANT_MESSAGE_MAX caracteres; sobra margem). */
+const MAX_BODY_BYTES = 16 * 1024;
 
 const id = z.string().trim().min(1).max(64);
 
@@ -82,7 +86,14 @@ export async function POST(request: Request) {
   if (!user.onboardedAt) return jsonError("forbidden", "Termina primeiro a configuração da tua conta.", 403);
   if (!isAIEnabled()) return jsonError("unavailable", "O assistente com IA não está disponível neste momento.", 503);
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  let raw: unknown;
+  try {
+    raw = await readLimitedJson(request, MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) return jsonError("invalid", "O pedido é demasiado grande.", 413);
+    return jsonError("invalid", "Pedido inválido.", 400);
+  }
+  const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) return jsonError("invalid", parsed.error.issues[0]?.message ?? "Pedido inválido.", 400);
   const { action } = parsed.data;
   const message = parsed.data.message ?? "";
@@ -163,6 +174,14 @@ export async function POST(request: Request) {
     })[Symbol.asyncIterator]();
     const first = await iterator.next();
     if (first.done) throw new Error("resposta vazia");
+    // "Explica o meu erro" a partir da 3.ª tentativa pode revelar a resposta: conta como solução vista,
+    // tal como "Mostrar a solução" (sem a conquista "Não desististe" para este exercício).
+    if (action === "explain" && exercise && !exercise.progress.solved && exercise.progress.attempts >= REVEAL_AFTER_ATTEMPTS) {
+      await db.exerciseProgress.updateMany({
+        where: { userId: user.id, exerciseId: exercise.id, revealedAt: null },
+        data: { revealedAt: new Date() },
+      });
+    }
   } catch (error) {
     if (abort.signal.aborted) return new Response(null, { status: 499 });
     console.error(`[seed:assistente] Falha ao pedir resposta: ${describeAIError(error)}`);

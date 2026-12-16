@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { CheckCircle2, Eye, Lightbulb, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, Eye, Lightbulb, Loader2, RotateCcw, XCircle } from "lucide-react";
+import type { SolutionView } from "@/lib/exercises/grade";
 import { cn } from "@/lib/cn";
 import { CodeDiff } from "./code-editor";
 import { RichText } from "./rich-text";
@@ -21,8 +22,7 @@ function partsSummary(exercise: SessionExercise, result: PlayerResult): string |
 }
 
 /** Solução e explicação, adaptadas ao tipo de exercício. */
-function SolutionDetails({ exercise, result }: { exercise: SessionExercise; result: PlayerResult }) {
-  const s = result.solution;
+function SolutionDetails({ exercise, result, solution: s }: { exercise: SessionExercise; result: PlayerResult; solution: SolutionView }) {
   let detail: ReactNode = null;
   if (s.type === "order_steps" && exercise.type === "order_steps") {
     const text = (id: string) => exercise.steps.find((x) => x.id === id)?.text ?? id;
@@ -155,14 +155,29 @@ export function FeedbackPanel({
           <button
             type="button"
             onClick={onShowSolution}
-            className="motion-press inline-flex h-9 items-center gap-1.5 rounded-full bg-white/60 px-3.5 text-[14px] font-semibold text-ink-soft hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+            disabled={entry.revealing}
+            aria-busy={entry.revealing}
+            className="motion-press inline-flex h-9 items-center gap-1.5 rounded-full bg-white/60 px-3.5 text-[14px] font-semibold text-ink-soft hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf disabled:cursor-wait disabled:opacity-70"
           >
-            <Eye className="size-4" aria-hidden /> Mostrar a solução
+            {entry.revealing ? (
+              <>
+                <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> A carregar a solução…
+              </>
+            ) : (
+              <>
+                <Eye className="size-4" aria-hidden /> Mostrar a solução
+              </>
+            )}
           </button>
         </div>
       )}
+      {!correct && !entry.solutionShown && entry.revealError && (
+        <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[14px] text-red-800">
+          {entry.revealError}
+        </p>
+      )}
 
-      {(correct || entry.solutionShown) && <SolutionDetails exercise={exercise} result={result} />}
+      {(correct || entry.solutionShown) && result.solution && <SolutionDetails exercise={exercise} result={result} solution={result.solution} />}
 
       {correct && onRedo && (
         <button

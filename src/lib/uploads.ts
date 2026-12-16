@@ -3,6 +3,7 @@ import { mkdir, writeFile, readFile, stat, rm } from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
+import { postVisibleTo } from "./services/post-visibility";
 
 // Limites de upload
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -150,12 +151,11 @@ export async function userStorageBytes(userId: string) {
   return agg._sum.size ?? 0;
 }
 
-/** Uploads não ligados a nada (publicação, capa ou diário de projeto, resultado de exercício). */
+/** Uploads não ligados a nada (publicação, capa ou diário de projeto). */
 const unattached = {
   postLinks: { none: {} },
   entries: { none: {} },
   coverOf: { none: {} },
-  exerciseResults: { none: {} },
 } as const;
 
 /**
@@ -177,15 +177,20 @@ export async function deleteOrphanUploads(userId: string) {
 }
 
 /**
- * True se `viewerId` pode ver o upload: é o dono, ou o ficheiro está numa publicação, na capa
- * ou no diário de um projeto (partilhados com a comunidade). Resultados de exercícios e ficheiros
- * ainda por usar são privados.
+ * True se `viewerId` pode ver o upload: é o dono, ou o ficheiro está numa publicação que a pessoa pode ver
+ * (publicações de grupo só para membros do grupo e autora), na capa ou no diário de um projeto (partilhados
+ * com a comunidade). Resultados de exercícios e ficheiros ainda por usar são privados.
  */
 export async function canViewUpload(uploadId: string, viewerId: string) {
   const found = await db.upload.findFirst({
     where: {
       id: uploadId,
-      OR: [{ userId: viewerId }, { postLinks: { some: {} } }, { coverOf: { some: {} } }, { entries: { some: {} } }],
+      OR: [
+        { userId: viewerId },
+        { postLinks: { some: { post: postVisibleTo(viewerId) } } },
+        { coverOf: { some: {} } },
+        { entries: { some: {} } },
+      ],
     },
     select: { id: true },
   });

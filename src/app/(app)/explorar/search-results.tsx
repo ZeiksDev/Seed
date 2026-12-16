@@ -3,7 +3,7 @@ import { Avatar, Badge, EmptyState, SectionTitle, tintClass } from "@/components
 import { db } from "@/lib/db";
 import { PUBLISHED, listPublishedHobbies } from "@/lib/learning/catalog";
 import { timeAgo } from "@/lib/format";
-import { postTypeMeta } from "@/lib/services/community";
+import { postTypeMeta, postVisibleTo } from "@/lib/services/community";
 import { interestCardTint } from "./_components/interest-tint";
 import { firstLine, normalize } from "./_components/text";
 import { cn } from "@/lib/cn";
@@ -46,7 +46,7 @@ function inOrder<T extends { id: string }>(ids: string[], rows: T[]): T[] {
  * Resultados de pesquisa em Explorar: passatempos e lições publicados, pessoas (só pelo nome —
  * nunca pelo email) e publicações reais da comunidade.
  */
-export async function SearchResults({ q }: { q: string }) {
+export async function SearchResults({ q, viewerId }: { q: string; viewerId: string }) {
   const nq = normalize(q.trim());
   const has = (text: string | null | undefined) => !!text && normalize(text).includes(nq);
 
@@ -78,6 +78,8 @@ export async function SearchResults({ q }: { q: string }) {
     firstMatchingIds(
       (skip, take) =>
         db.post.findMany({
+          // Publicações de grupo só aparecem a quem faz parte do grupo (e à autora).
+          where: postVisibleTo(viewerId),
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           skip,
           take,
@@ -101,7 +103,7 @@ export async function SearchResults({ q }: { q: string }) {
       : [],
     postIds.length
       ? db.post.findMany({
-          where: { id: { in: postIds } },
+          where: { id: { in: postIds }, ...postVisibleTo(viewerId) },
           select: { id: true, type: true, body: true, createdAt: true, author: { select: { name: true } } },
         })
       : [],

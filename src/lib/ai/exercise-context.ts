@@ -65,7 +65,9 @@ function describePublicPart(ex: ContextExercise): string[] {
     }
     case "order_steps": {
       const d = parseExerciseData("order_steps", ex.data);
-      lines.push("A pessoa tem de pôr estes passos por ordem (recebe-os baralhados):", ...d.steps.map((s) => `  - [${s.id}] ${s.text}`));
+      // Por ordem alfabética e sem ids: a ordem guardada é a solução (fica só na parte confidencial).
+      const shuffled = [...d.steps].sort((a, b) => a.text.localeCompare(b.text, "pt"));
+      lines.push("A pessoa tem de pôr estes passos por ordem (recebe-os baralhados):", ...shuffled.map((s) => `  - ${s.text}`));
       break;
     }
     case "predict_output":

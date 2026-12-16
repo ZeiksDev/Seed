@@ -18,6 +18,8 @@ import {
   POST_TYPE_META,
   REACTION_META,
   findSolvedExercise,
+  findVisiblePost,
+  postVisibleTo,
   reactionsFor,
   safeReturnPath,
 } from "@/lib/services/community";
@@ -153,7 +155,8 @@ export async function toggleReaction(postId: string, kind: string): Promise<{ ok
   const parsed = reactionSchema.safeParse({ postId, kind });
   if (!parsed.success) return { ok: false, error: "Reação inválida." };
 
-  const post = await db.post.findUnique({ where: { id: parsed.data.postId }, select: { id: true, authorId: true, type: true } });
+  // Publicações de grupo só para quem faz parte do grupo (mesma resposta que "não existe").
+  const post = await findVisiblePost(parsed.data.postId, user.id);
   if (!post) return { ok: false, error: "Esta publicação já não existe." };
   if (post.authorId === user.id) return { ok: false, error: "Não podes reagir às tuas próprias publicações." };
   if (!reactionsFor(post.type).includes(parsed.data.kind)) return { ok: false, error: "Esta reação não se aplica a esta publicação." };
@@ -204,7 +207,7 @@ export async function addComment(_prev: FormState, formData: FormData): Promise<
   const parsed = commentSchema.safeParse({ postId: formData.get("postId"), body: formData.get("body") ?? "" });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Não foi possível enviar a resposta." };
 
-  const post = await db.post.findUnique({ where: { id: parsed.data.postId }, select: { id: true, authorId: true } });
+  const post = await findVisiblePost(parsed.data.postId, user.id);
   if (!post) return { error: "Esta publicação já não existe." };
 
   await db.comment.create({ data: { postId: post.id, authorId: user.id, body: parsed.data.body } });
@@ -226,8 +229,9 @@ export async function toggleSolution(commentId: string): Promise<void> {
   const user = await requireOnboardedUser();
   const id = idSchema.safeParse(commentId);
   if (!id.success) return;
-  const comment = await db.comment.findUnique({
-    where: { id: id.data },
+  // Só em publicações que a pessoa pode ver (a autora vê sempre as suas).
+  const comment = await db.comment.findFirst({
+    where: { id: id.data, post: postVisibleTo(user.id) },
     include: { post: { select: { id: true, authorId: true, type: true } } },
   });
   if (!comment || comment.post.authorId !== user.id || comment.post.type !== "question") return;

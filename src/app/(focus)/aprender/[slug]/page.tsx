@@ -113,7 +113,8 @@ export default async function HobbyPathPage({ params }: Props) {
   const user = await requireOnboardedUser();
   const { slug } = await params;
 
-  const path = await getHobbyPath(user.id, slug);
+  // Percurso da própria pessoa: guarda a conclusão de lições que ficaram todas resolvidas.
+  const path = await getHobbyPath(user.id, slug, { persistCompletion: true });
   if (!path) notFound();
   const { hobby } = path;
 

@@ -8,7 +8,7 @@ import { isAIEnabled } from "@/lib/ai/client";
 import { getHobbyPath, getLessonForPlayer } from "@/lib/learning/catalog";
 import { getSeedProfile } from "@/lib/services/seed";
 import { celebrateLine } from "@/lib/seed-voice";
-import { submitExerciseAction } from "../actions";
+import { revealSolutionAction, submitExerciseAction } from "../actions";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -37,6 +37,7 @@ export default async function LessonPage({ params, searchParams }: Props) {
     <LessonPlayer
       lesson={toPlayerLessonView(lesson)}
       grade={submitExerciseAction}
+      reveal={revealSolutionAction}
       mode="app"
       initialExerciseId={requested}
       assistantSlot={<AssistantPanel available={isAIEnabled()} />}

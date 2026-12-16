@@ -39,6 +39,20 @@ export function rateLimit(key: string, limit: number, windowMs: number): RateLim
   return { ok: true, remaining: limit - current.count, retryAfterSec: 0 };
 }
 
+/**
+ * Consulta `key` SEM contar uma tentativa: `ok: false` se já foram gastas `limit` tentativas na janela atual.
+ * Útil para limites que só contam falhas (consultar antes, contar com `rateLimit` depois de falhar).
+ */
+export function peekRateLimit(key: string, limit: number): RateLimitResult {
+  const now = Date.now();
+  const current = buckets.get(key);
+  if (!current || current.resetAt <= now) return { ok: true, remaining: limit, retryAfterSec: 0 };
+  if (current.count >= limit) {
+    return { ok: false, remaining: 0, retryAfterSec: Math.max(1, Math.ceil((current.resetAt - now) / 1000)) };
+  }
+  return { ok: true, remaining: limit - current.count, retryAfterSec: 0 };
+}
+
 /** Esquece as tentativas de uma chave (ex.: depois de um login com sucesso). */
 export function resetRateLimit(key: string) {
   buckets.delete(key);
@@ -90,6 +104,22 @@ export async function clientIp() {
   if (forwarded.length === 0) return "desconhecido";
   if (hops > 0) return forwarded[Math.max(0, forwarded.length - hops)]!.slice(0, 64);
   return forwarded[forwarded.length - 1]!.slice(0, 64);
+}
+
+/**
+ * Chave de limite para um IP: IPv4 tal como está; IPv6 agrupado pelo prefixo /64 (quem controla um /64
+ * tem milhares de milhões de endereços, por isso contar por endereço não limitaria nada).
+ */
+export function ipRateKey(ip: string): string {
+  const value = ip.trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0]!;
+  if (!value.includes(":")) return value;
+  const mapped = value.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return mapped[1]!;
+  const [head, tail] = value.split("::", 2) as [string, string | undefined];
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => (g || "0").replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
 /**

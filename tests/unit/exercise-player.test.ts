@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { BLANK_TOKEN } from "@/lib/exercises/schema";
 import { gradeExercise } from "@/lib/exercises/grade";
 import { toPlayerExercise } from "@/lib/exercises/public";
+import { decodeAnswer } from "@/lib/exercises/tokens";
 import { BLANK_TOKEN as PLAYER_BLANK_TOKEN, diffLines, highlightLines } from "@/components/exercise/highlight";
 import { initialDraft, isAnswerComplete } from "@/components/exercise/session";
 import type { SessionExercise } from "@/components/exercise/types";
@@ -64,7 +65,9 @@ test("rascunhos iniciais têm o formato que o servidor corrige", () => {
   const orderEx = asSession(toPlayerExercise(order, "u"));
   const orderDraft = initialDraft(orderEx);
   assert.ok(isAnswerComplete(orderEx, orderDraft));
-  assert.doesNotThrow(() => gradeExercise(order, orderDraft));
+  // O rascunho usa fichas opacas; o servidor converte-as para os ids reais antes de corrigir.
+  assert.ok((orderDraft as { order: string[] }).order.every((t) => !["a", "b", "c"].includes(t)));
+  assert.doesNotThrow(() => gradeExercise(order, decodeAnswer(order, "u", orderDraft)));
 
   const blank = { ...stored, type: "fill_blank", prompt: `O ${BLANK_TOKEN} guarda as ${BLANK_TOKEN}.`, explanation: "x", data: { blanks: [{ accepted: ["servidor"] }, { accepted: ["moedas"] }] } };
   const blankEx = asSession(toPlayerExercise(blank, "u"));

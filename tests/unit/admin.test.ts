@@ -61,7 +61,7 @@ test("mudar de tipo aproveita opções e resposta certa", () => {
   const order = convertData(filled, "order_steps");
   assert.equal(order.type, "order_steps");
   assert.equal(nextId(["a", "b"], "option"), "c");
-  assert.equal(nextId(["p1"], "step"), "p2");
+  assert.match(nextId(["p1"], "step"), /^s[0-9a-z]{6}$/);
 });
 
 test("todo o conteúdo inicial faz ida e volta pelo editor sem perder validade", async () => {

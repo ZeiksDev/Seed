@@ -66,7 +66,7 @@ export default async function ExplorePage(props: PageProps<"/explorar">) {
         )}
       </form>
 
-      {q ? <SearchResults q={q} /> : <Discover userId={user.id} />}
+      {q ? <SearchResults q={q} viewerId={user.id} /> : <Discover userId={user.id} />}
     </div>
   );
 }
@@ -80,14 +80,9 @@ function practisingLabel(learners: number) {
 /** Exemplos publicados pela equipa (backoffice), só de conteúdo publicado. Nunca contam como atividade. */
 async function teamExamples(take: number) {
   const rows = await db.example.findMany({
-    where: {
-      status: PUBLISHED,
-      OR: [
-        { hobby: { status: PUBLISHED } },
-        { lesson: { status: PUBLISHED, hobby: { status: PUBLISHED } } },
-        { exercise: { status: PUBLISHED, lesson: { status: PUBLISHED, hobby: { status: PUBLISHED } } } },
-      ],
-    },
+    // Só exemplos gerais do passatempo: os ligados a uma lição ou exercício são soluções comentadas e
+    // só aparecem depois de a pessoa concluir essa lição (ver /aprender e o player).
+    where: { status: PUBLISHED, lessonId: null, exerciseId: null, hobby: { status: PUBLISHED } },
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }, { id: "asc" }],
     take: take * 3,
     select: {

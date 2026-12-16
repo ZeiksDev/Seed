@@ -74,6 +74,7 @@ Copia `.env.example` para `.env`. O `.env` está no `.gitignore` e **nunca** dev
 | `DATABASE_URL` | Sim | Ligação PostgreSQL, ex.: `postgresql://seed:seed@localhost:5432/seed?schema=public`. |
 | `ANTHROPIC_API_KEY` | Não | Chave da Claude API para o assistente. Sem ela, o assistente fica indisponível; as pistas e as explicações do conteúdo continuam a funcionar. |
 | `MENTOR_MODEL` | Não | Modelo do assistente. Por omissão `claude-opus-5-5`. |
+| `SEED_SECRET` | Recomendada em produção | Valor longo e aleatório (ex.: `openssl rand -hex 32`), usado para gerar identificadores opacos nos exercícios (para que a ordem dos passos não se adivinhe). Se ficar vazio, é derivado do `DATABASE_URL`. |
 | `TRUST_PROXY` | Atrás de proxy | Número de proxies de confiança (ex.: `1` atrás de Nginx/Caddy). Serve para obter o IP real nos limites de pedidos. |
 | `UPLOAD_DIR` | Não | Pasta dos ficheiros enviados (máx. 10 MB cada). Por omissão `./storage/uploads`. |
 | `ADMIN_PASSWORD` | Não | Só para `npm run admin:create`, quando é preciso criar a conta. Passa-a apenas no comando e não a guardes. |

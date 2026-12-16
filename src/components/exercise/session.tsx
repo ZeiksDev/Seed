@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
-import type { DraftAnswer, GradeAction, PlayerLessonView, PlayerResult, SessionExercise } from "./types";
+import type { SolutionView } from "@/lib/exercises/grade";
+import type { DraftAnswer, GradeAction, LessonExample, PlayerLessonView, PlayerResult, RevealAction, SessionExercise } from "./types";
 
 // Estado da sessão de exercícios de uma lição, num único sítio.
 // Qualquer painel (pistas, assistente…) dentro do <ExerciseSessionProvider> pode ler o exercício
@@ -31,6 +32,12 @@ export type ExerciseEntry = {
   revealedHints: number;
   /** A pessoa pediu para ver a solução depois de errar (repõe-se ao tentar outra vez). */
   solutionShown: boolean;
+  /** À espera da solução pedida ao servidor. */
+  revealing: boolean;
+  /** Erro ao pedir a solução (ex.: sem ligação). */
+  revealError: string | null;
+  /** Solução já recebida nesta visita (pedir outra vez não volta ao servidor). */
+  revealedSolution: SolutionView | null;
   /** Muda a cada resultado novo (útil para reagir/animar uma vez por resposta). */
   resultKey: number;
 };
@@ -47,6 +54,8 @@ type State = {
   earned: NewMilestone[];
   lessonCompleted: boolean;
   nextLessonId: string | null;
+  /** Exemplos da equipa (chegam com a página, ou com a resposta que conclui a lição). */
+  examples: LessonExample[];
 };
 
 type Action =
@@ -60,6 +69,9 @@ type Action =
   | { type: "redo"; id: string; draft: DraftAnswer }
   | { type: "hint"; id: string; max: number }
   | { type: "show-solution"; id: string }
+  | { type: "revealing"; id: string }
+  | { type: "revealed"; id: string; solution: SolutionView }
+  | { type: "reveal-error"; id: string; error: string }
   | { type: "dismiss-milestone"; key: string };
 
 /** Resposta inicial vazia (ou pré-preenchida) para cada tipo. */
@@ -110,8 +122,19 @@ function makeEntry(exercise: SessionExercise): ExerciseEntry {
     solvedBefore: exercise.solved,
     revealedHints: 0,
     solutionShown: false,
+    revealing: false,
+    revealError: null,
+    revealedSolution: null,
     resultKey: 0,
   };
+}
+
+/** Junta exemplos novos aos que já existem (sem repetir). */
+function mergeExamples(current: LessonExample[], incoming: LessonExample[] | undefined): LessonExample[] {
+  if (!incoming?.length) return current;
+  const known = new Set(current.map((x) => x.id));
+  const fresh = incoming.filter((x) => !known.has(x.id));
+  return fresh.length ? [...current, ...fresh] : current;
 }
 
 function update(state: State, id: string, patch: (e: ExerciseEntry) => Partial<ExerciseEntry>): State {
@@ -140,6 +163,8 @@ function reducer(state: State, action: Action): State {
         sessionAttempts: e.sessionAttempts + 1,
         solved: e.solved || r.correct,
         solutionShown: false,
+        revealing: false,
+        revealError: null,
         resultKey: e.resultKey + 1,
       }));
       const fresh = (r.newMilestones ?? []).filter((m) => !next.earned.some((x) => x.key === m.key));
@@ -149,16 +174,36 @@ function reducer(state: State, action: Action): State {
         earned: [...next.earned, ...fresh],
         lessonCompleted: next.lessonCompleted || Boolean(r.lessonCompleted),
         nextLessonId: r.nextLessonId ?? next.nextLessonId,
+        examples: mergeExamples(next.examples, r.examples),
       };
     }
     case "error":
       return update(state, action.id, () => ({ status: "idle", error: action.error }));
     case "retry":
-      return update(state, action.id, () => ({ status: "idle", error: null, solutionShown: false }));
+      return update(state, action.id, () => ({ status: "idle", error: null, solutionShown: false, revealError: null }));
     case "redo":
-      return update(state, action.id, () => ({ status: "idle", error: null, solutionShown: false, result: null, draft: action.draft }));
+      return update(state, action.id, () => ({
+        status: "idle",
+        error: null,
+        solutionShown: false,
+        revealError: null,
+        result: null,
+        draft: action.draft,
+      }));
     case "show-solution":
       return update(state, action.id, (e) => (e.status === "answered" ? { solutionShown: true } : {}));
+    case "revealing":
+      return update(state, action.id, () => ({ revealing: true, revealError: null }));
+    case "revealed":
+      return update(state, action.id, (e) => ({
+        revealing: false,
+        revealError: null,
+        revealedSolution: action.solution,
+        result: e.result ? { ...e.result, solution: action.solution } : e.result,
+        solutionShown: e.status === "answered",
+      }));
+    case "reveal-error":
+      return update(state, action.id, () => ({ revealing: false, revealError: action.error }));
     case "hint":
       return update(state, action.id, (e) => ({ revealedHints: Math.min(action.max, e.revealedHints + 1) }));
     case "dismiss-milestone":
@@ -182,6 +227,11 @@ export type ExerciseSession = {
   /** A lição foi concluída nesta visita (o servidor confirmou). */
   lessonCompleted: boolean;
   nextLessonId: string | null;
+  /**
+   * Exemplos da equipa que a pessoa já pode ver: na app, o servidor só os envia depois de a lição
+   * estar concluída (com a página, ou com a resposta que a conclui).
+   */
+  examples: LessonExample[];
   /** Avisos de conquistas por fechar. */
   milestones: NewMilestone[];
   /** Conquistas ganhas nesta visita. */
@@ -199,7 +249,10 @@ export type ExerciseSession = {
   finish: () => void;
   backToIntro: () => void;
   revealHint: () => void;
-  /** Mostra a solução e a explicação depois de uma resposta errada. */
+  /**
+   * Mostra a solução e a explicação depois de uma resposta errada. Na app pede-a ao servidor
+   * (fica registado); na pré-visualização já veio com a correção.
+   */
   showSolution: () => void;
   dismissMilestone: (key: string) => void;
 };
@@ -207,6 +260,7 @@ export type ExerciseSession = {
 const SessionContext = createContext<ExerciseSession | null>(null);
 
 const NETWORK_ERROR = "Não foi possível verificar a resposta. Confirma a ligação e tenta outra vez.";
+const REVEAL_NETWORK_ERROR = "Não foi possível mostrar a solução. Confirma a ligação e tenta outra vez.";
 
 function syncUrl(exerciseId: string | null) {
   if (typeof window === "undefined") return;
@@ -219,12 +273,15 @@ function syncUrl(exerciseId: string | null) {
 export function ExerciseSessionProvider({
   lesson,
   grade,
+  reveal,
   mode,
   initialExerciseId,
   children,
 }: {
   lesson: PlayerLessonView;
   grade: GradeAction;
+  /** Pede a solução depois de errar (app). Sem ela, só se mostra a solução que veio na correção. */
+  reveal?: RevealAction;
   mode: "app" | "preview";
   /** Começa diretamente neste exercício (ex.: `?exercicio=<id>`). */
   initialExerciseId?: string | null;
@@ -241,6 +298,7 @@ export function ExerciseSessionProvider({
       earned: [],
       lessonCompleted: false,
       nextLessonId: null,
+      examples: lesson.examples,
     };
   });
 
@@ -251,6 +309,7 @@ export function ExerciseSessionProvider({
   }, [state]);
   // Evita enviar duas vezes a mesma resposta (ex.: duplo clique antes de o botão ficar desativado).
   const inFlight = useRef(false);
+  const revealInFlight = useRef(false);
 
   const exercise = state.phase === "exercise" ? (exercises[state.index] ?? null) : null;
   const entry = exercise ? (state.entries[exercise.id] ?? null) : null;
@@ -343,8 +402,35 @@ export function ExerciseSessionProvider({
 
   const showSolution = useCallback(() => {
     const current = exercises[stateRef.current.index];
-    if (current) dispatch({ type: "show-solution", id: current.id });
-  }, [exercises]);
+    const currentEntry = current ? stateRef.current.entries[current.id] : undefined;
+    if (!current || !currentEntry || currentEntry.status !== "answered" || !currentEntry.result) return;
+    // A correção já trouxe a solução (acertou, ou pré-visualização).
+    if (currentEntry.result.solution) {
+      dispatch({ type: "show-solution", id: current.id });
+      return;
+    }
+    // Já foi pedida nesta visita.
+    if (currentEntry.revealedSolution) {
+      dispatch({ type: "revealed", id: current.id, solution: currentEntry.revealedSolution });
+      return;
+    }
+    if (!reveal) {
+      dispatch({ type: "reveal-error", id: current.id, error: REVEAL_NETWORK_ERROR });
+      return;
+    }
+    if (revealInFlight.current) return;
+    revealInFlight.current = true;
+    dispatch({ type: "revealing", id: current.id });
+    void reveal(current.id)
+      .then((response) => {
+        if (response.ok) dispatch({ type: "revealed", id: current.id, solution: response.solution });
+        else dispatch({ type: "reveal-error", id: current.id, error: response.error });
+      })
+      .catch(() => dispatch({ type: "reveal-error", id: current.id, error: REVEAL_NETWORK_ERROR }))
+      .finally(() => {
+        revealInFlight.current = false;
+      });
+  }, [exercises, reveal]);
 
   const dismissMilestone = useCallback((key: string) => dispatch({ type: "dismiss-milestone", key }), []);
 
@@ -362,6 +448,7 @@ export function ExerciseSessionProvider({
       allSolved,
       lessonCompleted: state.lessonCompleted,
       nextLessonId: state.nextLessonId,
+      examples: state.examples,
       milestones: state.milestones,
       earnedMilestones: state.earned,
       canSubmit: Boolean(exercise && entry && entry.status === "idle" && isAnswerComplete(exercise, entry.draft)),

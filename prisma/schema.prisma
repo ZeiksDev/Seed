@@ -442,6 +442,8 @@ model ExerciseProgress {
   solvedAt    DateTime?
   lastCorrect Boolean   @default(false)
   lastAnswer  Json?
+  /// Primeira vez que a pessoa pediu para ver a solução (depois de errar).
+  revealedAt  DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

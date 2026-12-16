@@ -15,7 +15,10 @@ export const answerSchemas = {
 export type ExerciseAnswerMap = { [K in ExerciseType]: z.infer<(typeof answerSchemas)[K]> };
 export type ExerciseAnswer = ExerciseAnswerMap[ExerciseType];
 
-/** Solução revelada depois de responder (para mostrar a explicação com a resposta certa). */
+/**
+ * Solução mostrada depois de acertar, ou a pedido depois de errar (ver `revealSolution`).
+ * Em "ordenar passos", o que vai para o browser usa as fichas dos passos (ver ./tokens.ts).
+ */
 export type SolutionView =
   | { type: "multiple_choice"; correct: string[] }
   | { type: "order_steps"; order: string[] }
@@ -62,6 +65,35 @@ function choiceOrText(
   return { correct: matchesAny(answer.text, data.accepted ?? [], data.caseSensitive ?? defaultCaseSensitive), feedback: null };
 }
 
+/** Solução de um exercício, a partir dos dados guardados (para mostrar depois de responder). */
+export function solutionFor(exercise: { type: string; data: unknown }): SolutionView {
+  const type = exercise.type as ExerciseType;
+  switch (type) {
+    case "multiple_choice": {
+      const data = parseExerciseData(type, exercise.data);
+      return { type, correct: data.correct };
+    }
+    case "order_steps": {
+      const data = parseExerciseData(type, exercise.data);
+      return { type, order: data.steps.map((s) => s.id) };
+    }
+    case "predict_output": {
+      const data = parseExerciseData(type, exercise.data);
+      return { type, correctOptionId: data.correct, answerText: data.accepted?.[0], output: data.output };
+    }
+    case "fix_snippet": {
+      const data = parseExerciseData(type, exercise.data);
+      return { type, correctOptionId: data.correct, answerText: data.accepted?.[0], line: data.line, fixedCode: data.fixedCode };
+    }
+    case "fill_blank": {
+      const data = parseExerciseData(type, exercise.data);
+      return { type, values: data.blanks.map((b) => b.accepted[0]!) };
+    }
+    default:
+      throw new InvalidAnswerError("Tipo de exercício desconhecido.");
+  }
+}
+
 export function gradeExercise(exercise: GradableExercise, rawAnswer: unknown): GradeResult {
   const type = exercise.type as ExerciseType;
   const base = { explanation: exercise.explanation };
@@ -77,7 +109,7 @@ export function gradeExercise(exercise: GradableExercise, rawAnswer: unknown): G
       const wrongPick = answer.selected.find((s) => !data.correct.includes(s));
       const feedbackId = correct ? answer.selected[0] : wrongPick;
       const feedback = data.options.find((o) => o.id === feedbackId)?.feedback ?? null;
-      return { ...base, correct, feedback, solution: { type, correct: data.correct }, parts: null };
+      return { ...base, correct, feedback, solution: solutionFor(exercise), parts: null };
     }
     case "order_steps": {
       const data = parseExerciseData(type, exercise.data);
@@ -87,7 +119,7 @@ export function gradeExercise(exercise: GradableExercise, rawAnswer: unknown): G
         throw new InvalidAnswerError("Ordena todos os passos.");
       }
       const parts = expected.map((id, i) => answer.order[i] === id);
-      return { ...base, correct: parts.every(Boolean), feedback: null, solution: { type, order: expected }, parts };
+      return { ...base, correct: parts.every(Boolean), feedback: null, solution: solutionFor(exercise), parts };
     }
     case "predict_output": {
       const data = parseExerciseData(type, exercise.data);
@@ -95,7 +127,7 @@ export function gradeExercise(exercise: GradableExercise, rawAnswer: unknown): G
       return {
         ...base,
         ...result,
-        solution: { type, correctOptionId: data.correct, answerText: data.accepted?.[0], output: data.output },
+        solution: solutionFor(exercise),
         parts: null,
       };
     }
@@ -105,7 +137,7 @@ export function gradeExercise(exercise: GradableExercise, rawAnswer: unknown): G
       return {
         ...base,
         ...result,
-        solution: { type, correctOptionId: data.correct, answerText: data.accepted?.[0], line: data.line, fixedCode: data.fixedCode },
+        solution: solutionFor(exercise),
         parts: null,
       };
     }
@@ -119,7 +151,7 @@ export function gradeExercise(exercise: GradableExercise, rawAnswer: unknown): G
         ...base,
         correct: parts.every(Boolean),
         feedback: null,
-        solution: { type, values: data.blanks.map((b) => b.accepted[0]!) },
+        solution: solutionFor(exercise),
         parts,
       };
     }

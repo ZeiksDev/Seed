@@ -3,6 +3,10 @@ import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { PUBLISHED, getHobbyMeta, listPublishedHobbies, visibleExerciseWhere } from "../learning/catalog";
 import { POST_TYPES, REACTION_KINDS, isOneOf, type PostType, type ReactionKind } from "../types";
+import { postVisibleTo, withPostVisibility } from "./post-visibility";
+
+// Regra única de visibilidade (publicações de grupo só para membros e autor).
+export { isPostVisibleTo, postVisibleTo, withPostVisibility } from "./post-visibility";
 
 // ---------- Tipos de publicação ----------
 
@@ -269,12 +273,15 @@ export async function getFeed(query: FeedQuery): Promise<{ posts: FeedPost[]; ne
 
   let cursor: string | null = null;
   if (query.cursor) {
-    const exists = await db.post.findUnique({ where: { id: query.cursor }, select: { id: true } });
+    const exists = await db.post.findFirst({
+      where: { id: query.cursor, ...postVisibleTo(query.viewerId) },
+      select: { id: true },
+    });
     cursor = exists?.id ?? null;
   }
 
   const rows = await db.post.findMany({
-    where,
+    where: withPostVisibility(query.viewerId, where),
     include: postInclude,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: take + 1,
@@ -285,15 +292,26 @@ export async function getFeed(query: FeedQuery): Promise<{ posts: FeedPost[]; ne
   return { posts, nextCursor: rows.length > take ? (page[page.length - 1]?.id ?? null) : null };
 }
 
-/** Uma publicação completa, pronta para <PostCard/>. */
+/** Uma publicação completa, pronta para <PostCard/>. `null` se não existir ou a pessoa não a puder ver. */
 export async function getPostForViewer(postId: string, viewerId: string): Promise<FeedPost | null> {
-  const row = await db.post.findUnique({ where: { id: postId }, include: postInclude });
+  const row = await db.post.findFirst({ where: { id: postId, ...postVisibleTo(viewerId) }, include: postInclude });
   if (!row) return null;
   const [post] = await hydratePosts(viewerId, [row]);
   return post ?? null;
 }
 
-/** Comentários de uma publicação (mais antigos primeiro). */
+/**
+ * A publicação `postId`, só se `viewerId` a puder ver (para ações: comentar, reagir, marcar solução).
+ * Mesma resposta para "não existe" e "não podes ver".
+ */
+export async function findVisiblePost(postId: string, viewerId: string) {
+  return db.post.findFirst({
+    where: { id: postId, ...postVisibleTo(viewerId) },
+    select: { id: true, authorId: true, type: true, groupId: true },
+  });
+}
+
+/** Comentários de uma publicação (mais antigos primeiro). Confirmar antes a visibilidade da publicação. */
 export async function getPostComments(postId: string) {
   return db.comment.findMany({
     where: { postId },

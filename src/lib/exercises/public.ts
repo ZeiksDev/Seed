@@ -1,6 +1,8 @@
 import { BLANK_TOKEN, parseExerciseData, type CodeLanguage, type ExerciseType, type Presentation } from "./schema";
+import { stepTokens } from "./tokens";
 
 // Versão do exercício que pode ir para o browser: sem soluções nem explicações.
+// Em "ordenar passos", os ids dos passos são substituídos por fichas opacas (ver ./tokens.ts).
 
 export type PublicOption = { id: string; text: string };
 
@@ -74,7 +76,10 @@ function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
-/** `viewerKey` torna a ordem baralhada estável para a mesma pessoa (ex.: id da pessoa). */
+/**
+ * `viewerKey` torna a ordem baralhada (e as fichas dos passos) estável para a mesma pessoa
+ * (ex.: id da pessoa). A correção tem de usar a mesma chave (ver `decodeAnswer`).
+ */
 export function toPlayerExercise(exercise: StoredExercise, viewerKey: string): PlayerExercise {
   const common = {
     id: exercise.id,
@@ -93,7 +98,9 @@ export function toPlayerExercise(exercise: StoredExercise, viewerKey: string): P
     }
     case "order_steps": {
       const data = parseExerciseData(type, exercise.data);
-      return { ...common, type, steps: strip(shuffleNotSorted(data.steps, `${exercise.id}:${viewerKey}`)) };
+      const tokens = stepTokens(exercise.id, viewerKey, data.steps.map((s) => s.id));
+      const shuffled = shuffleNotSorted(data.steps, `${exercise.id}:${viewerKey}`);
+      return { ...common, type, steps: shuffled.map((s) => ({ id: tokens.get(s.id)!, text: s.text })) };
     }
     case "predict_output": {
       const data = parseExerciseData(type, exercise.data);

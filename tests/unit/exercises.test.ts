@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { exerciseInputSchema } from "@/lib/exercises/schema";
-import { gradeExercise, InvalidAnswerError } from "@/lib/exercises/grade";
+import { gradeExercise, InvalidAnswerError, solutionFor } from "@/lib/exercises/grade";
 import { toPlayerExercise } from "@/lib/exercises/public";
+import { decodeAnswer, encodeSolution, stepToken } from "@/lib/exercises/tokens";
 import { normalizeAnswer } from "@/lib/exercises/normalize";
 
 const base = { id: "ex1", title: "T", prompt: "Pergunta?", code: null, language: null, presentation: "plain", hints: [] };
@@ -73,7 +74,7 @@ test("versão pública não inclui soluções e baralha passos de forma estável
   const p1 = toPlayerExercise(stored, "user-1");
   const p2 = toPlayerExercise(stored, "user-1");
   assert.deepEqual(p1, p2);
-  assert.ok(p1.type === "order_steps" && p1.steps.map((s) => s.id).join() !== "1,2,3,4");
+  assert.ok(p1.type === "order_steps" && p1.steps.map((s) => s.text).join() !== "a,b,c,d");
   const mc = toPlayerExercise(
     { ...base, type: "multiple_choice", data: { options: [{ id: "a", text: "A", feedback: "segredo" }, { id: "b", text: "B" }], correct: ["a"], multiple: false } },
     "u",
@@ -110,4 +111,65 @@ test("schema valida lacunas e linhas", () => {
     explanation: "Explicação.",
   });
   assert.equal(badLine.success, false);
+});
+
+test("ordenar passos: o browser só recebe fichas opacas, por pessoa", () => {
+  const steps = [
+    { id: "p1", text: "a" },
+    { id: "p2", text: "b" },
+    { id: "p3", text: "c" },
+  ];
+  const stored = { ...base, type: "order_steps", explanation: "e", data: { steps } };
+  const mine = toPlayerExercise(stored, "user-1");
+  const theirs = toPlayerExercise(stored, "user-2");
+  assert.ok(mine.type === "order_steps" && theirs.type === "order_steps");
+  const tokens = mine.steps.map((s) => s.id);
+  // Nada dos ids guardados chega ao browser; fichas hex de 12 caracteres, diferentes por pessoa.
+  for (const t of tokens) assert.match(t, /^[0-9a-f]{12}$/);
+  assert.ok(!JSON.stringify(mine).includes("p1"));
+  assert.notDeepEqual(new Set(tokens), new Set(theirs.steps.map((s) => s.id)));
+  assert.equal(stepToken("ex1", "user-1", "p2"), mine.steps.find((s) => s.text === "b")!.id);
+
+  // A ordem certa em fichas → ids reais → correta; a resposta guardada usa os ids reais.
+  const right = ["a", "b", "c"].map((text) => mine.steps.find((s) => s.text === text)!.id);
+  const decoded = decodeAnswer(stored, "user-1", { order: right });
+  assert.deepEqual(decoded, { order: ["p1", "p2", "p3"] });
+  assert.equal(gradeExercise(stored, decoded).correct, true);
+
+  // Fichas de outra pessoa ou desconhecidas são inválidas.
+  assert.throws(() => decodeAnswer(stored, "user-2", { order: right }), InvalidAnswerError);
+  assert.throws(() => decodeAnswer(stored, "user-1", { order: ["p1", "p2", "p3"] }), InvalidAnswerError);
+  assert.throws(() => decodeAnswer(stored, "user-1", { order: "p1" }), InvalidAnswerError);
+
+  // A solução mostrada usa as mesmas fichas (para o leitor encontrar o texto de cada passo).
+  const solution = encodeSolution(solutionFor(stored), "ex1", "user-1");
+  assert.deepEqual(solution, { type: "order_steps", order: right });
+
+  // Outros tipos passam sem alterações.
+  const mc = { ...base, type: "multiple_choice", data: {} };
+  assert.deepEqual(decodeAnswer(mc, "u", { selected: ["a"] }), { selected: ["a"] });
+});
+
+test("a chave das fichas vem de SEED_SECRET quando existe", () => {
+  const before = process.env.SEED_SECRET;
+  try {
+    process.env.SEED_SECRET = "segredo-um";
+    const a = stepToken("ex1", "u", "p1");
+    process.env.SEED_SECRET = "segredo-dois";
+    const b = stepToken("ex1", "u", "p1");
+    assert.notEqual(a, b);
+    process.env.SEED_SECRET = "segredo-um";
+    assert.equal(stepToken("ex1", "u", "p1"), a);
+  } finally {
+    if (before === undefined) delete process.env.SEED_SECRET;
+    else process.env.SEED_SECRET = before;
+  }
+});
+
+test("solutionFor devolve a mesma solução que a correção", () => {
+  const ex = { type: "fill_blank", explanation: "e", data: { blanks: [{ accepted: ["Touched", "touched"] }] } };
+  assert.deepEqual(solutionFor(ex), { type: "fill_blank", values: ["Touched"] });
+  assert.deepEqual(gradeExercise(ex, { values: ["x"] }).solution, solutionFor(ex));
+  const fix = { type: "fix_snippet", explanation: "e", data: { mode: "choice", options: [{ id: "a", text: "A" }, { id: "b", text: "B" }], correct: "b", line: 2, fixedCode: "x" } };
+  assert.deepEqual(solutionFor(fix), { type: "fix_snippet", correctOptionId: "b", answerText: undefined, line: 2, fixedCode: "x" });
 });

@@ -21,7 +21,7 @@ function choiceMarks(selected: string[], correct: string[], full: boolean) {
 }
 
 export function MultipleChoiceInput({ exercise, draft, onChange, locked, result, showSolution }: InputProps<"multiple_choice">) {
-  const correct = result?.solution.type === "multiple_choice" ? result.solution.correct : [];
+  const correct = result?.solution?.type === "multiple_choice" ? result.solution.correct : [];
   return (
     <>
       <ExerciseCode exercise={exercise} />
@@ -40,7 +40,7 @@ export function MultipleChoiceInput({ exercise, draft, onChange, locked, result,
 }
 
 export function PredictOutputInput({ exercise, draft, onChange, locked, result, showSolution, onSubmit }: InputProps<"predict_output">) {
-  const solution = result?.solution.type === "predict_output" ? result.solution : null;
+  const solution = result?.solution?.type === "predict_output" ? result.solution : null;
   const label = terminalLabelFor(exercise.language);
   const selected = draft.selected ? [draft.selected] : [];
   const textState: PartState = !result ? "idle" : result.correct ? "correct" : "wrong";
@@ -92,7 +92,7 @@ export function PredictOutputInput({ exercise, draft, onChange, locked, result, 
 }
 
 export function FixSnippetInput({ exercise, draft, onChange, locked, result, showSolution, onSubmit }: InputProps<"fix_snippet">) {
-  const solution = result?.solution.type === "fix_snippet" ? result.solution : null;
+  const solution = result?.solution?.type === "fix_snippet" ? result.solution : null;
   const code = exercise.code ?? "";
   const original = code.split("\n")[exercise.line - 1] ?? "";
   const indent = original.match(/^\s*/)?.[0] ?? "";
@@ -145,7 +145,7 @@ export function FixSnippetInput({ exercise, draft, onChange, locked, result, sho
 }
 
 export function FillBlankInput({ exercise, draft, onChange, locked, result, showSolution, onSubmit }: InputProps<"fill_blank">) {
-  const solution = result?.solution.type === "fill_blank" ? result.solution : null;
+  const solution = result?.solution?.type === "fill_blank" ? result.solution : null;
   const parts = result?.parts ?? null;
   const total = exercise.blanks;
 
