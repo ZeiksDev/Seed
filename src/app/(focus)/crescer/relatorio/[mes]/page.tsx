@@ -10,7 +10,7 @@ import { requireOnboardedUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMonthYear, monthStart, startOfMonth } from "@/lib/format";
 import { POST_TYPE_META } from "@/lib/services/community";
-import { getMonthlyReport, interestResolver, monthParam, monthlySummaryLine, parseMonthParam } from "@/lib/services/growth";
+import { getMonthlyReport, monthParam, monthlySummaryLine, parseMonthParam, type HobbyRef } from "@/lib/services/growth";
 import { getSeedProfile } from "@/lib/services/seed";
 import { focusRing } from "@/app/(app)/crescer/_components/evolution";
 import { PROJECT_STATUS_META } from "@/app/(app)/crescer/_components/project-status";
@@ -38,11 +38,7 @@ export default async function RelatorioPage(props: PageProps<"/crescer/relatorio
   const currentMonth = startOfMonth(new Date());
   if (start > currentMonth || start < firstMonth) notFound();
 
-  const [report, profile, interestOf] = await Promise.all([
-    getMonthlyReport(user.id, parsed.year, parsed.month),
-    getSeedProfile(user.id),
-    interestResolver(user.id),
-  ]);
+  const [report, profile] = await Promise.all([getMonthlyReport(user.id, parsed.year, parsed.month), getSeedProfile(user.id)]);
 
   const prev = monthStart(parsed.year, parsed.month - 1);
   const next = monthStart(parsed.year, parsed.month + 1);
@@ -64,9 +60,9 @@ export default async function RelatorioPage(props: PageProps<"/crescer/relatorio
       {report.total > 0 && (
         <ul className="mt-5 grid grid-cols-3 gap-2.5">
           {[
-            { value: report.exercises.length, label: report.exercises.length === 1 ? "exercício" : "exercícios" },
-            { value: report.activities.total, label: report.activities.total === 1 ? "atividade" : "atividades" },
-            { value: report.postsTotal, label: report.postsTotal === 1 ? "partilha" : "partilhas" },
+            { value: report.exercisesSolved.length, label: report.exercisesSolved.length === 1 ? "exercício resolvido" : "exercícios resolvidos" },
+            { value: report.lessonsCompleted.length, label: report.lessonsCompleted.length === 1 ? "lição concluída" : "lições concluídas" },
+            { value: report.attempts, label: report.attempts === 1 ? "resposta dada" : "respostas dadas" },
           ].map((s) => (
             <li key={s.label} className="rounded-2xl border border-line bg-white px-3.5 py-3">
               <div className="text-[22px] font-bold leading-tight text-leaf">{s.value}</div>
@@ -91,51 +87,48 @@ export default async function RelatorioPage(props: PageProps<"/crescer/relatorio
         </section>
       )}
 
-      {report.exercises.length > 0 && (
-        <Section title="Exercícios completos" emoji="🥇">
-          <ul className="space-y-2">
-            {report.exercises.map((e) => {
-              const interest = interestOf(e.interestSlug);
-              return (
-                <li key={e.id}>
-                  <Link href={`/exercicios/${e.id}`} className={cn("flex items-start gap-2 rounded-lg hover:underline", focusRing)}>
-                    <span aria-hidden>{interest.emoji}</span>
-                    <span className="min-w-0 flex-1 text-[15px] text-ink">{e.title}</span>
-                    <span className="shrink-0 text-[13px] text-muted">{formatDate(e.completedAt)}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </Section>
-      )}
-
-      {report.stagesCompleted.length > 0 && (
-        <Section title="Etapas concluídas" emoji="🪜">
-          <ul className="space-y-1.5">
-            {report.stagesCompleted.map((s) => {
-              const interest = interestOf(s.interestSlug);
-              return (
-                <li key={s.id} className="text-[15px] text-ink">
-                  <span aria-hidden>{interest.emoji}</span> {s.title} <span className="text-muted">· {interest.name}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </Section>
-      )}
-
-      {report.activities.total > 0 && (
-        <Section title="Pequenas atividades" emoji="✨">
-          <p className="mb-2 text-[15px] text-ink-soft">
-            {plural(report.activities.total, "atividade", "atividades")}
-            {report.activities.minutes > 0 && ` · cerca de ${plural(report.activities.minutes, "minuto", "minutos")} a experimentar`}
-          </p>
+      {report.hobbiesPractised.length > 0 && (
+        <Section title="Passatempos praticados" emoji="🌱">
           <ul className="flex flex-wrap gap-2">
-            {report.activities.byTitle.map((a) => (
-              <li key={a.title} className="rounded-full bg-cream px-3 py-1 text-[13px] font-medium text-ink-soft">
-                {a.title}
-                {a.count > 1 && ` ×${a.count}`}
+            {report.hobbiesPractised.map((h) => (
+              <li key={h.slug} className="rounded-full bg-cream px-3 py-1 text-[13px] font-medium text-ink-soft">
+                <span aria-hidden>{h.emoji}</span> {h.name} · {plural(h.attempts, "resposta", "respostas")}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {report.lessonsCompleted.length > 0 && (
+        <Section title="Lições concluídas" emoji="🪜">
+          <ul className="space-y-2">
+            {report.lessonsCompleted.map((l) => (
+              <li key={l.id}>
+                <HobbyLink hobby={l.hobby}>
+                  <span aria-hidden>{l.hobby.emoji}</span>
+                  <span className="min-w-0 flex-1 text-[15px] text-ink">
+                    {l.title} <span className="text-muted">· {l.hobby.name}</span>
+                  </span>
+                  <span className="shrink-0 text-[13px] text-muted">{formatDate(l.completedAt)}</span>
+                </HobbyLink>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {report.exercisesSolved.length > 0 && (
+        <Section title="Exercícios resolvidos" emoji="🥇">
+          <ul className="space-y-2">
+            {report.exercisesSolved.map((e) => (
+              <li key={e.id}>
+                <HobbyLink hobby={e.hobby}>
+                  <span aria-hidden>{e.hobby.emoji}</span>
+                  <span className="min-w-0 flex-1 text-[15px] text-ink">
+                    {e.title} <span className="text-muted">· {e.lessonTitle}</span>
+                  </span>
+                  <span className="shrink-0 text-[13px] text-muted">{formatDate(e.solvedAt)}</span>
+                </HobbyLink>
               </li>
             ))}
           </ul>
@@ -160,7 +153,7 @@ export default async function RelatorioPage(props: PageProps<"/crescer/relatorio
                       {p.entries > 0 && (
                         <span className="shrink-0 text-[13px] text-muted">{plural(p.entries, "entrada", "entradas")}</span>
                       )}
-                      <Badge tone={status.tone} className="shrink-0 px-2.5 py-0.5 text-[12px]">
+                      <Badge tone={status.tone} size="sm" className="shrink-0">
                         {status.label}
                       </Badge>
                     </Link>
@@ -211,12 +204,12 @@ export default async function RelatorioPage(props: PageProps<"/crescer/relatorio
         <Card tint="leaf" className="mt-6">
           <p className="text-[15px] leading-snug text-ink-soft">
             {isCurrent
-              ? "Se te apetecer, uma pequena atividade de 5 minutos já é um bom começo."
+              ? "Se te apetecer, um exercício curto já é um bom começo."
               : "Descansar também faz crescer. O teu percurso continua exatamente onde o deixaste."}
           </p>
           {isCurrent && (
             <Link href="/comecar" className={cn("mt-2 inline-block rounded font-semibold text-leaf hover:underline", focusRing)}>
-              Experimentar algo pequeno →
+              Um desafio curto agora →
             </Link>
           )}
         </Card>
@@ -245,6 +238,16 @@ export default async function RelatorioPage(props: PageProps<"/crescer/relatorio
         )}
       </nav>
     </>
+  );
+}
+
+function HobbyLink({ hobby, children }: { hobby: HobbyRef; children: ReactNode }) {
+  const className = "flex items-start gap-2 rounded-lg";
+  if (!hobby.href) return <div className={className}>{children}</div>;
+  return (
+    <Link href={hobby.href} className={cn(className, "hover:underline", focusRing)}>
+      {children}
+    </Link>
   );
 }
 

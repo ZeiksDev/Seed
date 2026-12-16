@@ -3,7 +3,6 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createHash, randomBytes } from "node:crypto";
-import bcrypt from "bcryptjs";
 import { db } from "./db";
 import { safeReturnPath } from "./safe-path";
 
@@ -16,13 +15,7 @@ function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function hashPassword(password: string) {
-  return bcrypt.hash(password, 12);
-}
-
-export async function verifyPassword(password: string, hash: string) {
-  return bcrypt.compare(password, hash);
-}
+export { hashPassword, verifyPassword } from "./password";
 
 /** Cria sessão e define o cookie. Usar apenas em Server Actions / Route Handlers. */
 export async function createSession(userId: string) {

@@ -7,7 +7,7 @@ import { Avatar, Badge, ButtonLink, EmptyState, SectionTitle, TopBar } from "@/c
 import { getCurrentUser, requireOnboardedUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
-import { getInterest } from "@/lib/content";
+import { getHobbyMeta } from "@/lib/learning/catalog";
 import { formatDate, formatMonthYear, timeAgo } from "@/lib/format";
 import { getPostForViewer, type FeedPost } from "@/lib/services/community";
 import { uploadKind } from "@/lib/uploads";
@@ -52,11 +52,8 @@ export default async function ProjetoPage(props: PageProps<"/projetos/[id]">) {
   if (!project) notFound();
 
   const isOwner = project.userId === viewer.id;
-  const [ownerInterest, postRows] = await Promise.all([
-    db.userInterest.findUnique({
-      where: { userId_interestSlug: { userId: project.userId, interestSlug: project.interestSlug } },
-      select: { customName: true },
-    }),
+  const [interest, postRows] = await Promise.all([
+    getHobbyMeta(project.interestSlug),
     db.post.findMany({
       where: { projectId: project.id },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -68,7 +65,6 @@ export default async function ProjetoPage(props: PageProps<"/projetos/[id]">) {
     (p): p is FeedPost => p !== null,
   );
 
-  const interest = getInterest(project.interestSlug, ownerInterest?.customName);
   const status = PROJECT_STATUS_META[project.status as keyof typeof PROJECT_STATUS_META] ?? PROJECT_STATUS_META.in_progress;
   const coverIsImage = project.cover && uploadKind(project.cover.mimeType) === "image";
   const shareHref = `/comunidade/nova?tipo=showcase&projeto=${project.id}&voltar=${encodeURIComponent(`/projetos/${project.id}`)}`;

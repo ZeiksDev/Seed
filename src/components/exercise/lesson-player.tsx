@@ -134,6 +134,7 @@ function PlayerLayout({
         {session.phase === "intro" && <IntroView />}
         {session.phase === "exercise" && <ExerciseView helpButton={helpButton} />}
         {session.phase === "done" && <DoneView completion={completion} />}
+        {session.phase === "done" && assistantSlot && <div className="mt-2 flex justify-center pb-6 lg:hidden">{helpButton}</div>}
       </div>
 
       {helpOpen && (

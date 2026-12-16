@@ -27,7 +27,4 @@ export function experienceTitle(value: string) {
 }
 
 /** Limites partilhados entre cliente e servidor. */
-export const CUSTOM_INTEREST_MIN = 2;
-export const CUSTOM_INTEREST_MAX = 40;
-export const MAX_CUSTOM_INTERESTS = 5;
 export const SEED_NAME_MAX = 24;

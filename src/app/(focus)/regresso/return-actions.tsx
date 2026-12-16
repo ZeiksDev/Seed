@@ -36,7 +36,7 @@ export function ReturnActions({ hasLastWork }: { hasLastWork: boolean }) {
   return (
     <form action={leaveReturnScreen} className="flex flex-col gap-3">
       {hasLastWork && <IntentButton intent="continuar" label="Continuar de onde parei" variant="primary" />}
-      <IntentButton intent="novo" label="Começar algo novo" variant={hasLastWork ? "secondary" : "primary"} />
+      <IntentButton intent="novo" label="Um desafio curto agora" variant={hasLastWork ? "secondary" : "primary"} />
       <IntentButton intent="explorar" label="Só quero dar uma vista de olhos" variant="link" />
     </form>
   );

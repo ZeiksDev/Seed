@@ -14,7 +14,7 @@ export default async function LoginPage(props: PageProps<"/entrar">) {
   return (
     <AuthShell
       title="Que bom ver-te!"
-      subtitle="Entra para continuares ao teu ritmo."
+      subtitle="Entra para continuares as tuas lições ao teu ritmo."
       footer={
         <>
           Ainda não tens conta?{" "}

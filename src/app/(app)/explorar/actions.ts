@@ -31,7 +31,7 @@ export async function toggleFollow(input: { userId: string; follow: boolean }): 
   revalidatePath("/explorar");
   revalidatePath(`/perfil/${userId}`);
   revalidatePath(`/perfil/${user.id}`);
-  revalidatePath("/interesses/[slug]", "page");
+  revalidatePath("/aprender/[slug]", "page");
   return { ok: true };
 }
 

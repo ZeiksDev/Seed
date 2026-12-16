@@ -21,7 +21,7 @@ export default function PrivacyPage() {
             <ul className="list-disc space-y-1 pl-5">
               <li>Dados da conta: nome, email e palavra-passe (guardada de forma cifrada, nunca em texto simples).</li>
               <li>Preferências: interesses, experiência, tempo disponível, objetivos e a personalização da tua Seed.</li>
-              <li>O que crias: exercícios, projetos, ficheiros enviados, publicações, comentários e conversas com o mentor.</li>
+              <li>O que crias: exercícios, projetos, ficheiros enviados, publicações, comentários e conversas com o assistente.</li>
               <li>Dados técnicos mínimos: um cookie de sessão e a data da tua última visita.</li>
             </ul>
           ),
@@ -54,10 +54,10 @@ export default function PrivacyPage() {
           ),
         },
         {
-          title: "Mentor com inteligência artificial",
+          title: "Assistente com inteligência artificial",
           body: (
             <p>
-              Quando falas com o mentor, as tuas mensagens e o contexto do exercício podem ser enviados a um fornecedor de inteligência
+              Quando pedes ajuda ao assistente, a tua mensagem, o enunciado do exercício e a tua última resposta são enviados a um fornecedor de inteligência
               artificial apenas para gerar a resposta. Evita partilhar dados pessoais sensíveis nessas conversas.
             </p>
           ),

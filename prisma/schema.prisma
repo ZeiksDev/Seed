@@ -65,7 +65,7 @@ model UserInterest {
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   interestSlug String
-  customName   String? // para interesses "Outro"
+  customName   String? // legado (protótipo); não é usado
   experience   String   @default("none") // Experience
   createdAt    DateTime @default(now())
 
@@ -258,7 +258,7 @@ model Milestone {
   id           String   @id @default(cuid())
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  key          String // ver src/lib/content/achievements.ts
+  key          String // ver src/lib/learning/achievements.ts
   title        String
   emoji        String
   interestSlug String?

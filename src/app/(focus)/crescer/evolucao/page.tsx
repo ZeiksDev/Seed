@@ -4,8 +4,10 @@ import { ButtonLink, Card, EmptyState, SectionTitle, TopBar } from "@/components
 import { requireOnboardedUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { TIME_ZONE, formatMonthYear, monthStart } from "@/lib/format";
-import { getGrowthSummary, interestResolver, monthParam, type GrowthSummary } from "@/lib/services/growth";
-import { CreationTile, StatTiles, Timeline, creationCaptions, focusRing } from "@/app/(app)/crescer/_components/evolution";
+import { getHobbyPath, getUserHobbies, type HobbyPath } from "@/lib/learning/catalog";
+import { getGrowthSummary, monthParam, resolveHobbies, type GrowthSummary } from "@/lib/services/growth";
+import { CREATION_CAPTIONS, CreationTile, StatTiles, Timeline, focusRing } from "@/app/(app)/crescer/_components/evolution";
+import { HobbyProgressCard } from "@/app/(app)/crescer/_components/hobby";
 
 export const metadata: Metadata = { title: "A tua evolução" };
 
@@ -17,57 +19,73 @@ function monthName(date: Date) {
 
 export default async function EvolucaoPage() {
   const user = await requireOnboardedUser();
-  const [summary, interestOf] = await Promise.all([getGrowthSummary(user.id), interestResolver(user.id)]);
+  const [summary, hobbies] = await Promise.all([getGrowthSummary(user.id), getUserHobbies(user.id)]);
+  const paths = (await Promise.all(hobbies.map((h) => getHobbyPath(user.id, h.slug)))).filter((p): p is HobbyPath => p !== null);
   const now = new Date();
 
   const first = summary.firstCreation;
   const latest = summary.latestCreation && summary.latestCreation.id !== first?.id ? summary.latestCreation : null;
-  const fallbackSlug = summary.primaryInterestSlug;
-  const firstSlug = first?.interestSlug ?? fallbackSlug;
-  const captions = creationCaptions(firstSlug);
-  const emojiFor = (slug: string | null) => (slug ? interestOf(slug).emoji : "🌱");
+  const creationHobbies = await resolveHobbies([first?.interestSlug, latest?.interestSlug, summary.primaryInterestSlug]);
+  const emojiFor = (slug: string | null | undefined) => (slug ? (creationHobbies.get(slug)?.emoji ?? "🌱") : "🌱");
   const timeline = summary.timeline.slice(0, TIMELINE_LIMIT);
+  const nothingYet = summary.counts.attempts === 0 && summary.timeline.length <= 1;
 
   return (
     <>
-      <TopBar back="/crescer" />
+      <TopBar back="/crescer?tab=evolucao" />
       <h1 className="mt-3 text-[32px] font-bold leading-[1.12] tracking-tight text-ink">A tua evolução</h1>
-      <p className="mt-2 mb-5 text-[16px] leading-snug text-muted">Não contamos dias. Mostramos quem te tornaste.</p>
+      <p className="mt-2 mb-5 text-[16px] leading-snug text-muted">Não contamos dias. Mostramos o que já aprendeste.</p>
 
-      <Card className="p-4">
-        {first ? (
-          <div className="grid grid-cols-2 gap-3">
-            <CreationTile creation={first} caption={captions.first} emoji={emojiFor(first.interestSlug)} tone="stone" />
-            <CreationTile
-              creation={latest}
-              caption={creationCaptions(latest?.interestSlug ?? firstSlug).latest}
-              emoji={emojiFor(latest?.interestSlug ?? null)}
-              tone="glow"
-            />
-          </div>
-        ) : (
-          <div className="flex items-center gap-4">
-            <span aria-hidden className="inline-flex size-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-peach to-lilac text-[36px]">
-              {emojiFor(fallbackSlug)}
-            </span>
-            <p className="text-[15px] leading-snug text-ink-soft">
-              Quando criares algo num exercício ou num projeto, a tua primeira criação fica guardada aqui — para um dia a
-              comparares com a mais recente.
-            </p>
-          </div>
-        )}
-      </Card>
+      <StatTiles months={summary.monthsCreating} lessons={summary.counts.lessonsCompleted} solved={summary.counts.exercisesSolved} />
+      {summary.counts.attempts > 0 && (
+        <p className="mt-2 text-[14px] text-muted">
+          {summary.counts.attempts} {summary.counts.attempts === 1 ? "resposta dada" : "respostas dadas"} em{" "}
+          {summary.counts.hobbiesPractised} {summary.counts.hobbiesPractised === 1 ? "passatempo" : "passatempos"}. Errar faz parte de aprender.
+        </p>
+      )}
 
-      <div className="mt-4">
-        <StatTiles months={summary.monthsCreating} projects={summary.counts.projects} techniques={summary.counts.newTechniques} />
-      </div>
+      {paths.length > 0 && (
+        <section aria-labelledby="percursos-titulo">
+          <SectionTitle>
+            <span id="percursos-titulo">Os teus percursos</span>
+          </SectionTitle>
+          <ul className="space-y-3">
+            {paths.map((p) => (
+              <li key={p.hobby.slug}>
+                <HobbyProgressCard path={p} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <SectionTitle>Linha do tempo</SectionTitle>
-      <Timeline events={timeline} />
+      {nothingYet ? (
+        <EmptyState emoji="🌱" title="A tua história começa no primeiro exercício">
+          Cada lição concluída, conquista e partilha fica aqui guardada, pela ordem em que aconteceu.
+        </EmptyState>
+      ) : (
+        <Timeline events={timeline} />
+      )}
       {summary.timeline.length > timeline.length && (
         <p className="mt-3 text-[14px] text-muted">
           Mostramos os {TIMELINE_LIMIT} momentos mais recentes. Os relatórios mensais guardam o resto da história.
         </p>
+      )}
+
+      {first && (
+        <section aria-labelledby="criacoes-titulo">
+          <SectionTitle>
+            <span id="criacoes-titulo">As tuas criações</span>
+          </SectionTitle>
+          <Card padding="sm">
+            <div className="grid grid-cols-2 gap-3">
+              <CreationTile creation={first} caption={CREATION_CAPTIONS.first} emoji={emojiFor(first.interestSlug)} tone="stone" />
+              <CreationTile creation={latest} caption={CREATION_CAPTIONS.latest} emoji={emojiFor(latest?.interestSlug)} tone="glow" />
+            </div>
+            <p className="mt-3 text-[13px] text-muted">Do teu diário de projetos e das tuas partilhas na comunidade.</p>
+          </Card>
+        </section>
       )}
 
       <Comparison summary={summary} />
@@ -94,7 +112,7 @@ function Comparison({ summary }: { summary: GrowthSummary }) {
       </SectionTitle>
       {rows.length === 0 ? (
         <EmptyState emoji="🌱" title="Ainda estás no começo">
-          À medida que fores criando, mostramos aqui o caminho que já fizeste.
+          À medida que fores resolvendo exercícios, mostramos aqui o caminho que já fizeste.
         </EmptyState>
       ) : (
         <Card>
@@ -133,18 +151,29 @@ function Comparison({ summary }: { summary: GrowthSummary }) {
           </table>
           {comparison.learned.length > 0 && (
             <div className="mt-4 rounded-2xl bg-leaf-mist p-3.5">
-              <div className="text-[14px] font-semibold text-ink">Coisas que aprendeste desde então</div>
+              <div className="text-[14px] font-semibold text-ink">Lições que concluíste desde então</div>
               <ul className="mt-1.5 space-y-1">
-                {comparison.learned.map((e) => (
-                  <li key={e.id}>
-                    <Link href={`/exercicios/${e.id}`} className={cn("rounded text-[14px] text-ink-soft hover:underline", focusRing)}>
+                {comparison.learned.map((l) => {
+                  const label = (
+                    <>
                       <span aria-hidden className="text-leaf">
                         ✓
                       </span>{" "}
-                      {e.title}
-                    </Link>
-                  </li>
-                ))}
+                      {l.title} <span className="text-muted">· {l.hobby.name}</span>
+                    </>
+                  );
+                  return (
+                    <li key={l.id} className="text-[14px] text-ink-soft">
+                      {l.hobby.href ? (
+                        <Link href={l.hobby.href} className={cn("rounded hover:underline", focusRing)}>
+                          {label}
+                        </Link>
+                      ) : (
+                        label
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -156,7 +185,8 @@ function Comparison({ summary }: { summary: GrowthSummary }) {
 
 function Yearly({ yearly }: { yearly: NonNullable<GrowthSummary["yearly"]> }) {
   const stats = [
-    { value: yearly.exercisesCompleted, one: "exercício completo", many: "exercícios completos" },
+    { value: yearly.exercisesSolved, one: "exercício resolvido", many: "exercícios resolvidos" },
+    { value: yearly.lessonsCompleted, one: "lição concluída", many: "lições concluídas" },
     { value: yearly.projectsStarted, one: "projeto começado", many: "projetos começados" },
     { value: yearly.projectsFinished, one: "projeto terminado", many: "projetos terminados" },
     { value: yearly.posts, one: "partilha", many: "partilhas" },
@@ -185,18 +215,18 @@ function Yearly({ yearly }: { yearly: NonNullable<GrowthSummary["yearly"]> }) {
         ) : (
           <p className="mt-2 text-[15px] text-ink-soft">Um ano mais tranquilo. A tua semente continua aqui, pronta para quando quiseres.</p>
         )}
-        {yearly.favouriteInterest && (
+        {yearly.favouriteHobby && (
           <p className="mt-3 text-[15px] text-ink-soft">
-            O interesse onde mais praticaste foi{" "}
+            O passatempo onde mais praticaste foi{" "}
             <strong className="text-ink">
-              <span aria-hidden>{yearly.favouriteInterest.emoji}</span> {yearly.favouriteInterest.name}
-            </strong>
-            .
+              <span aria-hidden>{yearly.favouriteHobby.emoji}</span> {yearly.favouriteHobby.name}
+            </strong>{" "}
+            ({yearly.favouriteHobby.exercises} {yearly.favouriteHobby.exercises === 1 ? "exercício" : "exercícios"}).
           </p>
         )}
         {busiest && (
           <p className="mt-1.5 text-[15px] text-ink-soft">
-            O mês com mais criações foi{" "}
+            O mês com mais atividade foi{" "}
             <Link
               href={`/crescer/relatorio/${monthParam(busiest)}`}
               className={cn("rounded font-semibold text-ink underline underline-offset-2", focusRing)}

@@ -34,7 +34,7 @@ export function DeleteAccount() {
     <form action={action} className="rounded-[var(--radius-card)] border border-red-200 bg-red-50/60 p-4">
       <FormError message={state.error} />
       <p className="text-[15px] leading-snug text-ink">
-        Isto apaga para sempre a tua conta, a tua Seed, os teus percursos, projetos, ficheiros e publicações. Não é possível desfazer.
+        Isto apaga para sempre a tua conta, a tua Seed, o teu progresso nas lições, as tuas respostas, projetos, ficheiros e publicações. Não é possível desfazer.
       </p>
       <label className="mt-4 block">
         <span className="block text-[15px] font-semibold text-ink-soft mb-1.5">

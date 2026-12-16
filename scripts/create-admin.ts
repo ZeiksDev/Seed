@@ -11,7 +11,7 @@
  *     → retira a permissão de administrador.
  */
 import { db } from "@/lib/db";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword } from "@/lib/password";
 
 const MIN_PASSWORD = 10;
 

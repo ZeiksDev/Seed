@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { X } from "lucide-react";
-import { FileUploader, type UploadedFile } from "@/components/file-uploader";
+import { FileUploader } from "@/components/file-uploader";
 import { Button, FormError, Label, chipClass, inputClass } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { createPost, type FormState } from "../actions";
@@ -15,6 +15,8 @@ export type LinkInfo = { emoji: string; text: string };
 
 type TypeOption = { value: string; label: string; emoji: string; placeholder: string };
 
+export type SolvedExerciseOption = { id: string; label: string; hobbySlug: string; hobbyLabel: string };
+
 export function NewPostForm({
   types,
   defaultType,
@@ -23,12 +25,11 @@ export function NewPostForm({
   groups,
   defaultShare,
   links,
-  exerciseId,
+  solvedExercises,
+  defaultExerciseId,
   projectId,
   challengeSlug,
   voltar,
-  initialBody = "",
-  initialUploads = [],
   closeHref,
 }: {
   types: TypeOption[];
@@ -38,25 +39,39 @@ export function NewPostForm({
   groups: { id: string; interestSlug: string; memberCount: number }[];
   defaultShare: boolean;
   links: LinkInfo[];
-  exerciseId: string | null;
+  /** Exercícios que a pessoa já resolveu (os únicos que podem ser ligados). */
+  solvedExercises: SolvedExerciseOption[];
+  defaultExerciseId: string | null;
   projectId: string | null;
   challengeSlug: string | null;
   voltar: string | null;
-  /** Texto inicial (ex.: a nota do resultado de um exercício). */
-  initialBody?: string;
-  /** Ficheiros já anexados (ex.: o resultado de um exercício). */
-  initialUploads?: UploadedFile[];
   closeHref: string;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(createPost, {});
   const [type, setType] = useState(defaultType);
-  const [body, setBody] = useState(() => initialBody.slice(0, BODY_MAX));
+  const [body, setBody] = useState("");
   const [interest, setInterest] = useState(defaultInterest);
+  const [exerciseId, setExerciseId] = useState(defaultExerciseId ?? "");
   const [critique, setCritique] = useState(false);
   const [share, setShare] = useState(defaultShare);
 
   const group = groups.find((g) => g.interestSlug === interest) ?? null;
   const current = types.find((t) => t.value === type) ?? types[0];
+  const linkedExercise = solvedExercises.find((e) => e.id === exerciseId) ?? null;
+  // Exercícios agrupados por passatempo (para <optgroup>), pela ordem em que aparecem.
+  const exerciseGroups = solvedExercises.reduce<{ label: string; items: SolvedExerciseOption[] }[]>((acc, e) => {
+    const g = acc.find((x) => x.label === e.hobbyLabel);
+    if (g) g.items.push(e);
+    else acc.push({ label: e.hobbyLabel, items: [e] });
+    return acc;
+  }, []);
+
+  function chooseExercise(id: string) {
+    setExerciseId(id);
+    const ex = solvedExercises.find((e) => e.id === id);
+    // Uma publicação ligada a um exercício fica no passatempo desse exercício.
+    if (ex) setInterest(ex.hobbySlug);
+  }
 
   return (
     <form action={formAction} className="flex flex-1 flex-col">
@@ -78,7 +93,6 @@ export function NewPostForm({
         </button>
       </div>
 
-      {exerciseId && <input type="hidden" name="exerciseId" value={exerciseId} />}
       {projectId && <input type="hidden" name="projectId" value={projectId} />}
       {challengeSlug && <input type="hidden" name="challengeSlug" value={challengeSlug} />}
       {voltar && <input type="hidden" name="voltar" value={voltar} />}
@@ -131,7 +145,7 @@ export function NewPostForm({
         </div>
       </div>
 
-      <FileUploader name="uploadIds" max={4} initial={initialUploads} className="mt-4" />
+      <FileUploader name="uploadIds" max={4} label="+ Juntar imagem, áudio ou ficheiro (opcional)" className="mt-4" />
 
       {links.map((l) => (
         <div key={l.text} className="mt-4 flex items-start gap-3 rounded-2xl bg-sun px-4 py-3 text-[15px] font-medium leading-snug text-sun-ink">
@@ -145,14 +159,16 @@ export function NewPostForm({
       {interests.length > 0 && (
         <div className="mt-5">
           <Label>
-            <label htmlFor="post-interest">Interesse</label>
+            <label htmlFor="post-interest">Passatempo</label>
           </Label>
           <select
             id="post-interest"
             name="interestSlug"
-            value={interest}
+            value={linkedExercise ? linkedExercise.hobbySlug : interest}
             onChange={(e) => setInterest(e.target.value)}
-            className={cn(inputClass, "appearance-none")}
+            disabled={Boolean(linkedExercise)}
+            aria-describedby={linkedExercise ? "post-interest-hint" : undefined}
+            className={cn(inputClass, "appearance-none disabled:opacity-70")}
           >
             {interests.map((i) => (
               <option key={i.slug} value={i.slug}>
@@ -161,8 +177,53 @@ export function NewPostForm({
             ))}
             <option value="">🌍 Geral</option>
           </select>
+          {linkedExercise && (
+            <>
+              {/* Um <select> desativado não é enviado: o valor segue num campo escondido. */}
+              <input type="hidden" name="interestSlug" value={linkedExercise.hobbySlug} />
+              <p id="post-interest-hint" className="mt-1.5 text-[13px] text-muted">
+                Definido pelo exercício ligado.
+              </p>
+            </>
+          )}
         </div>
       )}
+
+      <div className="mt-5">
+        <Label>
+          <label htmlFor="post-exercise">Exercício que resolveste (opcional)</label>
+        </Label>
+        {solvedExercises.length > 0 ? (
+          <>
+            <select
+              id="post-exercise"
+              name="exerciseId"
+              value={exerciseId}
+              onChange={(e) => chooseExercise(e.target.value)}
+              aria-describedby="post-exercise-hint"
+              className={cn(inputClass, "appearance-none")}
+            >
+              <option value="">Sem exercício ligado</option>
+              {exerciseGroups.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.items.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <p id="post-exercise-hint" className="mt-1.5 text-[13px] text-muted">
+              Útil para perguntas e descobertas sobre um exercício. Nunca mostramos a tua resposta.
+            </p>
+          </>
+        ) : (
+          <p id="post-exercise" className="rounded-2xl border border-dashed border-line bg-white/50 px-4 py-3 text-[14px] text-muted">
+            Quando resolveres exercícios nas lições, podes ligá-los aqui.
+          </p>
+        )}
+      </div>
 
       {(type !== "question" || group) && (
         <div className="mt-5 divide-y divide-line rounded-[var(--radius-card)] bg-white px-4 py-1 shadow-[var(--shadow-card)]">

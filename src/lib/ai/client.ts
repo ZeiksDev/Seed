@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 // Cliente da Claude API — só existe no servidor. A chave nunca chega ao browser.
 
-/** Modelo usado pelo mentor e pela geração de conteúdo. */
+/** Modelo usado pelo assistente. */
 export const MENTOR_MODEL = process.env.MENTOR_MODEL?.trim() || "claude-opus-5-5";
 
 /** Beta necessária para `fallbacks: "default"` (recuperação automática de recusas no servidor). */
@@ -11,20 +11,13 @@ export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 const globalForAI = globalThis as unknown as { seedAnthropic?: Anthropic };
 
-/** True quando há chave configurada. Sem chave, a Seed usa o mentor offline. */
+/**
+ * True quando há chave configurada. Sem chave o assistente fica "indisponível": a app mostra só
+ * as pistas escritas pela equipa e nunca simula respostas.
+ */
 export function isAIEnabled() {
   return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 }
-
-/**
- * Opções por pedido para chamadas feitas enquanto alguém espera (onboarding, concluir um exercício):
- * sem novas tentativas e com um limite curto — se a IA estiver lenta ou em baixo, usamos o conteúdo
- * curado em segundos, em vez de deixar a pessoa minutos à espera (90 s × 3 tentativas).
- */
-export const INTERACTIVE_REQUEST = { timeout: 25_000, maxRetries: 0 } as const;
-
-/** Tempo máximo à espera do primeiro pedaço da resposta do mentor antes de passar ao mentor offline. */
-export const MENTOR_FIRST_CHUNK_MS = 20_000;
 
 /** Cliente singleton, criado só quando é preciso. Lança erro se a IA estiver desligada. */
 export function getAnthropic(): Anthropic {
@@ -49,4 +42,14 @@ export function describeAIError(error: unknown): string {
   if (error instanceof Anthropic.APIError) return `erro da API ${error.status ?? "?"}: ${error.message}`;
   if (error instanceof Error) return error.message;
   return "erro desconhecido";
+}
+
+/** Como o erro deve ser apresentado à pessoa (o detalhe técnico fica só nos logs). */
+export type AIErrorKind = "busy" | "unavailable" | "failed";
+
+export function classifyAIError(error: unknown): AIErrorKind {
+  if (error instanceof Anthropic.RateLimitError) return "busy";
+  if (error instanceof Anthropic.APIError && (error.status === 529 || error.status === 503)) return "busy";
+  if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) return "unavailable";
+  return "failed";
 }

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AssistantPanel } from "@/components/assistant/assistant-panel";
 import { LessonPlayer } from "@/components/exercise/lesson-player";
 import { toPlayerLessonView } from "@/components/exercise/lesson-view";
 import { requireOnboardedUser } from "@/lib/auth";
+import { isAIEnabled } from "@/lib/ai/client";
 import { getHobbyPath, getLessonForPlayer } from "@/lib/learning/catalog";
 import { getSeedProfile } from "@/lib/services/seed";
 import { celebrateLine } from "@/lib/seed-voice";
@@ -37,6 +39,7 @@ export default async function LessonPage({ params, searchParams }: Props) {
       grade={submitExerciseAction}
       mode="app"
       initialExerciseId={requested}
+      assistantSlot={<AssistantPanel available={isAIEnabled()} />}
       completion={{
         nextLesson: following ? { id: following.id, title: following.title } : null,
         backHref: `/aprender/${lesson.hobby.slug}`,

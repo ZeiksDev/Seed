@@ -1,42 +1,45 @@
-import { ButtonLink, Card, SectionTitle } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, SectionTitle } from "@/components/ui";
 import { formatMonthYear, monthsBetween } from "@/lib/format";
 import { getGrowthCounts, getTimeline, monthParam } from "@/lib/services/growth";
 import { StatTiles, Timeline } from "./_components/evolution";
 
-/** Versão compacta de "A tua evolução" dentro do separador Crescer. */
+/** Versão compacta de "A tua evolução" dentro do separador Crescer (só dados reais da pessoa). */
 export async function EvolucaoTab({ userId, createdAt }: { userId: string; createdAt: Date }) {
   const [counts, timeline] = await Promise.all([getGrowthCounts(userId), getTimeline(userId, createdAt)]);
   const now = new Date();
   const recent = timeline.slice(0, 5);
+  const rows = [
+    { value: counts.attempts, one: "resposta dada", many: "respostas dadas" },
+    { value: counts.hobbiesPractised, one: "passatempo praticado", many: "passatempos praticados" },
+    { value: counts.milestones, one: "conquista", many: "conquistas" },
+    { value: counts.projects, one: "projeto", many: "projetos" },
+    { value: counts.posts, one: "partilha", many: "partilhas" },
+    { value: counts.peopleHelped, one: "pessoa ajudada", many: "pessoas ajudadas" },
+  ];
 
   return (
     <>
-      <p className="mb-4 text-[16px] leading-snug text-muted">Não contamos dias. Mostramos quem te tornaste.</p>
-      <StatTiles months={monthsBetween(createdAt, now)} projects={counts.projects} techniques={counts.newTechniques} />
+      <p className="mb-4 text-[16px] leading-snug text-muted">Não contamos dias. Mostramos o que já aprendeste.</p>
+      <StatTiles months={monthsBetween(createdAt, now)} lessons={counts.lessonsCompleted} solved={counts.exercisesSolved} />
 
       <Card className="mt-4">
         <ul className="grid grid-cols-2 gap-y-3 text-[15px]">
-          <li>
-            <span className="font-bold text-ink">{counts.exercisesCompleted}</span>{" "}
-            <span className="text-muted">{counts.exercisesCompleted === 1 ? "exercício completo" : "exercícios completos"}</span>
-          </li>
-          <li>
-            <span className="font-bold text-ink">{counts.finishedProjects}</span>{" "}
-            <span className="text-muted">{counts.finishedProjects === 1 ? "projeto terminado" : "projetos terminados"}</span>
-          </li>
-          <li>
-            <span className="font-bold text-ink">{counts.posts}</span>{" "}
-            <span className="text-muted">{counts.posts === 1 ? "partilha" : "partilhas"}</span>
-          </li>
-          <li>
-            <span className="font-bold text-ink">{counts.peopleHelped}</span>{" "}
-            <span className="text-muted">{counts.peopleHelped === 1 ? "pessoa ajudada" : "pessoas ajudadas"}</span>
-          </li>
+          {rows.map((r) => (
+            <li key={r.one}>
+              <span className="font-bold text-ink">{r.value}</span> <span className="text-muted">{r.value === 1 ? r.one : r.many}</span>
+            </li>
+          ))}
         </ul>
       </Card>
 
       <SectionTitle>Linha do tempo</SectionTitle>
-      <Timeline events={recent} />
+      {counts.attempts === 0 && timeline.length <= 1 ? (
+        <EmptyState emoji="🌱" title="A tua história começa no primeiro exercício">
+          Quando responderes ao primeiro exercício, cada passo importante fica guardado aqui.
+        </EmptyState>
+      ) : (
+        <Timeline events={recent} />
+      )}
       {timeline.length > recent.length && (
         <p className="mt-3 text-[14px] text-muted">
           E mais {timeline.length - recent.length} {timeline.length - recent.length === 1 ? "momento" : "momentos"} desde{" "}

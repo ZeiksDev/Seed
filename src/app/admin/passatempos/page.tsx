@@ -49,9 +49,9 @@ export default async function AdminHobbiesPage() {
                   {h.exercises} {h.exercises === 1 ? "exercício" : "exercícios"} · {h.chosen} {h.chosen === 1 ? "pessoa escolheu" : "pessoas escolheram"}
                 </p>
               </div>
-              <ButtonLink href={`/admin/passatempos/${h.id}`} variant="secondary" size="sm" className="hidden sm:inline-flex">
+              <span className="hidden sm:inline-flex"><ButtonLink href={`/admin/passatempos/${h.id}`} variant="secondary" size="sm">
                 Abrir
-              </ButtonLink>
+              </ButtonLink></span>
             </li>
           ))}
         </AdminList>

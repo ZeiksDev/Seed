@@ -76,9 +76,9 @@ export default async function AdminExamplesPage({ searchParams }: { searchParams
                     {where} · assinado por {e.authorLabel}
                   </p>
                 </div>
-                <ButtonLink href={`/admin/exemplos/${e.id}`} variant="secondary" size="sm" className="hidden sm:inline-flex">
+                <span className="hidden sm:inline-flex"><ButtonLink href={`/admin/exemplos/${e.id}`} variant="secondary" size="sm">
                   Abrir
-                </ButtonLink>
+                </ButtonLink></span>
               </li>
             );
           })}

@@ -32,7 +32,7 @@ export function NewProjectForm({ interests, defaultInterest }: { interests: Inte
         />
       </Field>
 
-      <Field label="Interesse">
+      <Field label="Passatempo">
         <select
           name="interestSlug"
           required

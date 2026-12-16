@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { Avatar, Badge, EmptyState, SectionTitle, tintClass } from "@/components/ui";
 import { db } from "@/lib/db";
-import { INTERESTS, getInterest } from "@/lib/content";
+import { PUBLISHED, listPublishedHobbies } from "@/lib/learning/catalog";
 import { timeAgo } from "@/lib/format";
 import { postTypeMeta } from "@/lib/services/community";
-import { PROJECT_STATUSES, isOneOf } from "@/lib/types";
-import { PROJECT_STATUS_META } from "@/app/(app)/crescer/_components/project-status";
 import { interestCardTint } from "./_components/interest-tint";
 import { firstLine, normalize } from "./_components/text";
 import { cn } from "@/lib/cn";
@@ -19,8 +17,8 @@ const rowClass =
 
 /**
  * Percorre as linhas por ordem (em lotes) e devolve os IDs das primeiras que correspondem.
- * A comparação é feita em JS com normalize(): o `contains` do Prisma em SQLite é um LIKE
- * sensível a acentos (e a maiúsculas fora do ASCII) e trata `%` e `_` como curingas.
+ * A comparação é feita em JS com normalize(): o `contains` do Prisma (mesmo com
+ * `mode: "insensitive"`) é sensível a acentos e trata `%` e `_` como curingas.
  */
 async function firstMatchingIds<T extends { id: string }>(
   fetchBatch: (skip: number, take: number) => Promise<T[]>,
@@ -44,13 +42,28 @@ function inOrder<T extends { id: string }>(ids: string[], rows: T[]): T[] {
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-/** Resultados de pesquisa em Explorar: interesses, pessoas, publicações e projetos. */
+/**
+ * Resultados de pesquisa em Explorar: passatempos e lições publicados, pessoas (só pelo nome —
+ * nunca pelo email) e publicações reais da comunidade.
+ */
 export async function SearchResults({ q }: { q: string }) {
   const nq = normalize(q.trim());
   const has = (text: string | null | undefined) => !!text && normalize(text).includes(nq);
-  const interests = INTERESTS.filter((i) => has(i.name) || has(i.tagline));
 
-  const [personIds, postIds, projectIds] = await Promise.all([
+  const [hobbiesAll, lessonsAll] = await Promise.all([
+    listPublishedHobbies(),
+    db.lesson.findMany({
+      where: { status: PUBLISHED, hobby: { status: PUBLISHED }, exercises: { some: { status: PUBLISHED } } },
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      take: 2000,
+      select: { id: true, title: true, summary: true, hobby: { select: { slug: true, name: true, emoji: true, tint: true } } },
+    }),
+  ]);
+  const hobbies = hobbiesAll.filter((h) => has(h.name) || has(h.tagline) || has(h.description));
+  const lessons = lessonsAll.filter((l) => has(l.title) || has(l.summary)).slice(0, PER_SECTION);
+  const hobbyNames = new Map(hobbiesAll.map((h) => [h.slug, h.name]));
+
+  const [personIds, postIds] = await Promise.all([
     firstMatchingIds(
       (skip, take) =>
         db.user.findMany({
@@ -72,19 +85,9 @@ export async function SearchResults({ q }: { q: string }) {
         }),
       (p) => has(p.body),
     ),
-    firstMatchingIds(
-      (skip, take) =>
-        db.project.findMany({
-          orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-          skip,
-          take,
-          select: { id: true, title: true, description: true },
-        }),
-      (p) => has(p.title) || has(p.description),
-    ),
   ]);
 
-  const [peopleRows, postRows, projectRows] = await Promise.all([
+  const [peopleRows, postRows] = await Promise.all([
     personIds.length
       ? db.user.findMany({
           where: { id: { in: personIds } },
@@ -92,7 +95,7 @@ export async function SearchResults({ q }: { q: string }) {
             id: true,
             name: true,
             avatarColor: true,
-            interests: { orderBy: { createdAt: "asc" }, take: 2, select: { interestSlug: true, customName: true } },
+            interests: { orderBy: { createdAt: "asc" }, select: { interestSlug: true } },
           },
         })
       : [],
@@ -102,29 +105,16 @@ export async function SearchResults({ q }: { q: string }) {
           select: { id: true, type: true, body: true, createdAt: true, author: { select: { name: true } } },
         })
       : [],
-    projectIds.length
-      ? db.project.findMany({
-          where: { id: { in: projectIds } },
-          select: {
-            id: true,
-            title: true,
-            status: true,
-            interestSlug: true,
-            user: { select: { name: true, interests: { select: { interestSlug: true, customName: true } } } },
-          },
-        })
-      : [],
   ]);
   const people = inOrder(personIds, peopleRows);
   const posts = inOrder(postIds, postRows);
-  const projects = inOrder(projectIds, projectRows);
 
-  const total = interests.length + people.length + posts.length + projects.length;
+  const total = hobbies.length + lessons.length + people.length + posts.length;
   if (total === 0) {
     return (
       <div className="mt-6">
         <EmptyState emoji="🔍" title={`Não encontrámos nada para “${q}”`}>
-          Experimenta outra palavra, um nome mais curto ou o nome de uma área — por exemplo “fotografia” ou “3D”.
+          Experimenta outra palavra, um nome mais curto ou o nome de um passatempo — por exemplo “fotografia” ou “Roblox”.
         </EmptyState>
       </div>
     );
@@ -136,24 +126,53 @@ export async function SearchResults({ q }: { q: string }) {
         {total} {total === 1 ? "resultado" : "resultados"} para “{q}”
       </p>
 
-      {interests.length > 0 && (
-        <section aria-labelledby="res-interesses">
+      {hobbies.length > 0 && (
+        <section aria-labelledby="res-passatempos">
           <SectionTitle>
-            <span id="res-interesses">Interesses</span>
+            <span id="res-passatempos">Passatempos</span>
           </SectionTitle>
           <ul className="space-y-2.5">
-            {interests.map((i) => (
-              <li key={i.slug}>
-                <Link href={`/interesses/${i.slug}`} className={rowClass}>
+            {hobbies.map((h) => (
+              <li key={h.slug}>
+                <Link href={`/aprender/${h.slug}`} className={rowClass}>
                   <span
-                    className={cn("flex size-12 shrink-0 items-center justify-center rounded-2xl text-2xl", tintClass(interestCardTint(i.tint)))}
+                    className={cn("flex size-12 shrink-0 items-center justify-center rounded-2xl text-2xl", tintClass(interestCardTint(h.tint)))}
                     aria-hidden
                   >
-                    {i.emoji}
+                    {h.emoji}
                   </span>
                   <span className="min-w-0">
-                    <span className="block font-bold text-ink">{i.name}</span>
-                    <span className="block text-[14px] text-muted">{i.tagline}</span>
+                    <span className="block font-bold text-ink">{h.name}</span>
+                    {h.tagline && <span className="block text-[14px] text-muted">{h.tagline}</span>}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {lessons.length > 0 && (
+        <section aria-labelledby="res-licoes">
+          <SectionTitle>
+            <span id="res-licoes">Lições</span>
+          </SectionTitle>
+          <ul className="space-y-2.5">
+            {lessons.map((l) => (
+              <li key={l.id}>
+                <Link href={`/aprender/${l.hobby.slug}`} className={rowClass}>
+                  <span
+                    className={cn("flex size-12 shrink-0 items-center justify-center rounded-2xl text-2xl", tintClass(interestCardTint(l.hobby.tint)))}
+                    aria-hidden
+                  >
+                    {l.hobby.emoji}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-bold leading-snug text-ink">{l.title}</span>
+                    <span className="block truncate text-[14px] text-muted">
+                      Lição de {l.hobby.name}
+                      {l.summary ? ` · ${firstLine(l.summary, 80)}` : ""}
+                    </span>
                   </span>
                 </Link>
               </li>
@@ -174,11 +193,10 @@ export async function SearchResults({ q }: { q: string }) {
                   <Avatar name={p.name} color={p.avatarColor} size={44} />
                   <span className="min-w-0">
                     <span className="block truncate font-bold text-ink">{p.name}</span>
-                    {p.interests.length > 0 && (
-                      <span className="block truncate text-[14px] text-muted">
-                        {p.interests.map((i) => getInterest(i.interestSlug, i.customName).name).join(" · ")}
-                      </span>
-                    )}
+                    {(() => {
+                      const names = p.interests.flatMap((i) => hobbyNames.get(i.interestSlug) ?? []).slice(0, 2);
+                      return names.length > 0 ? <span className="block truncate text-[14px] text-muted">{names.join(" · ")}</span> : null;
+                    })()}
                   </span>
                 </Link>
               </li>
@@ -216,36 +234,6 @@ export async function SearchResults({ q }: { q: string }) {
         </section>
       )}
 
-      {projects.length > 0 && (
-        <section aria-labelledby="res-projetos">
-          <SectionTitle>
-            <span id="res-projetos">Projetos</span>
-          </SectionTitle>
-          <ul className="space-y-2.5">
-            {projects.map((p) => {
-              const customName = p.user.interests.find((i) => i.interestSlug === p.interestSlug)?.customName ?? null;
-              const interest = getInterest(p.interestSlug, customName);
-              const status = isOneOf(PROJECT_STATUSES, p.status) ? PROJECT_STATUS_META[p.status] : PROJECT_STATUS_META.in_progress;
-              return (
-                <li key={p.id}>
-                  <Link href={`/projetos/${p.id}`} className={rowClass}>
-                    <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-peach text-2xl" aria-hidden>
-                      {interest.emoji}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold text-ink">{p.title}</span>
-                      <span className="block truncate text-[14px] text-muted">
-                        {p.user.name} · {interest.name}
-                      </span>
-                    </span>
-                    <Badge tone={status.tone}>{status.label}</Badge>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

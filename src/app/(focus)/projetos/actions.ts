@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireOnboardedUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PROJECT_STATUSES } from "@/lib/types";
+import { getPublishedHobby } from "@/lib/learning/catalog";
 import { refreshMilestones } from "@/lib/services/milestones";
 import { ENTRY_NOTE_MAX, PROJECT_DESCRIPTION_MAX, PROJECT_TITLE_MAX, type ProjectFormState } from "./limits";
 
@@ -58,7 +59,7 @@ async function ownedProject(userId: string, projectId: string) {
 
 const createSchema = z.object({
   title: titleSchema,
-  interestSlug: z.string({ message: "Escolhe o interesse do projeto." }).trim().min(1, "Escolhe o interesse do projeto.").max(80),
+  interestSlug: z.string({ message: "Escolhe o passatempo do projeto." }).trim().min(1, "Escolhe o passatempo do projeto.").max(80),
   description: descriptionSchema,
   coverUploadId: optionalId,
 });
@@ -77,7 +78,7 @@ export async function createProject(_prev: ProjectFormState, formData: FormData)
   const interest = await db.userInterest.findUnique({
     where: { userId_interestSlug: { userId: user.id, interestSlug: data.interestSlug } },
   });
-  if (!interest) return { error: "Escolhe um dos teus interesses.", at: Date.now() };
+  if (!interest || !(await getPublishedHobby(interest.interestSlug))) return { error: "Escolhe um dos teus passatempos.", at: Date.now() };
 
   if (data.coverUploadId) {
     const check = await ownedUpload(user.id, data.coverUploadId, true);

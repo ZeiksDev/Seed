@@ -3,30 +3,28 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Mascot } from "@/components/mascot";
 import { PostCard } from "@/components/post-card";
-import { Avatar, Badge, ButtonLink, EmptyState, SectionTitle, TopBar, tintClass } from "@/components/ui";
+import { Avatar, ButtonLink, EmptyState, SectionTitle, TopBar, tintClass } from "@/components/ui";
 import { getCurrentUser, requireOnboardedUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
-import { INTERESTS, getInterest } from "@/lib/content";
 import { firstName, formatMonthYear, monthsBetween } from "@/lib/format";
+import { getHobbyPath, getUserHobbies, type HobbyPath } from "@/lib/learning/catalog";
 import { getFeed, safeReturnPath } from "@/lib/services/community";
 import { followCounts, helpedCount, isFollowing } from "@/lib/services/follows";
-import { PROJECT_STATUSES, isOneOf, parseJson } from "@/lib/types";
-import { uploadKind, uploadUrl } from "@/lib/uploads";
-import { PROJECT_STATUS_META } from "@/app/(app)/crescer/_components/project-status";
+import { parseJson } from "@/lib/types";
 import { FollowButton } from "@/app/(app)/explorar/_components/follow-button";
 import { interestCardTint } from "@/app/(app)/explorar/_components/interest-tint";
+import { ProgressMeter } from "@/app/(app)/explorar/_components/progress-meter";
 
-const PROJECTS = 12;
 const MILESTONES = 9;
 const POSTS = 5;
 
-function creatingSince(createdAt: Date) {
+function learningSince(createdAt: Date) {
   const months = monthsBetween(createdAt);
-  if (months < 1) return `a criar na Seed desde ${formatMonthYear(createdAt).toLowerCase()}`;
-  if (months < 12) return `a criar há ${months} ${months === 1 ? "mês" : "meses"}`;
+  if (months < 1) return `na Seed desde ${formatMonthYear(createdAt).toLowerCase()}`;
+  if (months < 12) return `a aprender na Seed há ${months} ${months === 1 ? "mês" : "meses"}`;
   const years = Math.floor(months / 12);
-  return `a criar há ${years} ${years === 1 ? "ano" : "anos"}`;
+  return `a aprender na Seed há ${years} ${years === 1 ? "ano" : "anos"}`;
 }
 
 async function loadUser(id: string) {
@@ -40,7 +38,6 @@ async function loadUser(id: string) {
       avatarColor: true,
       createdAt: true,
       onboardedAt: true,
-      interests: { orderBy: { createdAt: "asc" }, select: { interestSlug: true, customName: true } },
       seed: { select: { name: true, character: true, color: true, customColor: true, accessories: true } },
     },
   });
@@ -64,31 +61,19 @@ export default async function ProfilePage(props: PageProps<"/perfil/[id]">) {
   const isOwn = user.id === viewer.id;
   const back = safeReturnPath(sp.voltar) ?? (isOwn ? "/minha-seed" : "/explorar");
 
-  const [counts, following, helped, exercisesDone, projectCount, projects, milestones, { posts }] = await Promise.all([
+  const [counts, following, helped, exercisesSolved, lessonsDone, hobbies, milestones, { posts }] = await Promise.all([
     followCounts(user.id),
     isOwn ? Promise.resolve(false) : isFollowing(viewer.id, user.id),
     helpedCount(user.id),
-    db.exercise.count({ where: { userId: user.id, completedAt: { not: null } } }),
-    db.project.count({ where: { userId: user.id } }),
-    db.project.findMany({
-      where: { userId: user.id },
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-      take: PROJECTS,
-      select: {
-        id: true,
-        title: true,
-        status: true,
-        interestSlug: true,
-        cover: { select: { id: true, mimeType: true, originalName: true } },
-      },
-    }),
+    db.exerciseProgress.count({ where: { userId: user.id, solvedAt: { not: null } } }),
+    db.lessonProgress.count({ where: { userId: user.id, completedAt: { not: null } } }),
+    getUserHobbies(user.id),
     db.milestone.findMany({ where: { userId: user.id }, orderBy: { achievedAt: "desc" }, take: MILESTONES }),
     getFeed({ viewerId: viewer.id, authorId: user.id, take: POSTS }),
   ]);
+  // Progresso real em cada passatempo publicado da pessoa.
+  const paths = (await Promise.all(hobbies.map((h) => getHobbyPath(user.id, h.slug)))).filter((p): p is HobbyPath => p !== null);
 
-  const customNames = new Map(user.interests.map((i) => [i.interestSlug, i.customName]));
-  const interestOf = (slug: string) => getInterest(slug, customNames.get(slug));
-  const catalogSlugs = new Set(INTERESTS.map((i) => i.slug));
   const mascot = {
     character: user.seed?.character ?? "seed",
     color: user.seed?.color ?? "green",
@@ -106,7 +91,7 @@ export default async function ProfilePage(props: PageProps<"/perfil/[id]">) {
           <Avatar name={user.name} color={user.avatarColor} size={80} />
           <div className="min-w-0 flex-1">
             <h1 className="break-words text-[26px] font-bold leading-tight tracking-tight text-ink">{user.name}</h1>
-            <p className="mt-0.5 text-[14px] text-muted">{creatingSince(user.createdAt)}</p>
+            <p className="mt-0.5 text-[14px] text-muted">{learningSince(user.createdAt)}</p>
             <p className="mt-2 text-[14px] text-ink-soft">
               <strong className="text-ink">{counts.followers}</strong> {counts.followers === 1 ? "seguidor" : "seguidores"}
               {" · "}
@@ -116,32 +101,6 @@ export default async function ProfilePage(props: PageProps<"/perfil/[id]">) {
         </div>
 
         {user.bio && <p className="mt-4 whitespace-pre-line break-words text-[16px] leading-snug text-ink">{user.bio}</p>}
-
-        {user.interests.length > 0 && (
-          <ul className="mt-4 flex flex-wrap gap-2" aria-label="Interesses">
-            {user.interests.map((i) => {
-              const it = interestOf(i.interestSlug);
-              const chip = cn(
-                "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-semibold text-ink",
-                tintClass(interestCardTint(it.tint)),
-              );
-              const linkable = catalogSlugs.has(i.interestSlug) || isOwn;
-              return (
-                <li key={i.interestSlug}>
-                  {linkable ? (
-                    <Link href={`/interesses/${encodeURIComponent(i.interestSlug)}`} className={cn(chip, "hover:brightness-95")}>
-                      <span aria-hidden>{it.emoji}</span> {it.name}
-                    </Link>
-                  ) : (
-                    <span className={chip}>
-                      <span aria-hidden>{it.emoji}</span> {it.name}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
 
         <div className="mt-5">
           {isOwn ? (
@@ -155,8 +114,8 @@ export default async function ProfilePage(props: PageProps<"/perfil/[id]">) {
       </header>
 
       <section aria-label="Evolução" className="mt-4 grid grid-cols-3 gap-2.5">
-        <StatTile value={projectCount} label={projectCount === 1 ? "projeto" : "projetos"} tint="peach" />
-        <StatTile value={exercisesDone} label={exercisesDone === 1 ? "exercício concluído" : "exercícios concluídos"} tint="sky" />
+        <StatTile value={exercisesSolved} label={exercisesSolved === 1 ? "exercício resolvido" : "exercícios resolvidos"} tint="sky" />
+        <StatTile value={lessonsDone} label={lessonsDone === 1 ? "lição concluída" : "lições concluídas"} tint="peach" />
         <StatTile value={helped} label={helped === 1 ? "pessoa ajudada" : "pessoas ajudadas"} tint="leaf" />
       </section>
 
@@ -169,48 +128,44 @@ export default async function ProfilePage(props: PageProps<"/perfil/[id]">) {
               , <strong className="text-ink">{user.seed.name}</strong>,
             </>
           ) : null}{" "}
-          cresce com cada coisa {isOwn ? "que crias" : "que cria"}.
+          cresce com cada coisa {isOwn ? "que aprendes" : "que aprende"}.
         </p>
       </section>
 
-      <section aria-labelledby="projetos">
-        <SectionTitle
-          action={
-            isOwn ? (
-              <Link href="/projetos/novo" className="text-[15px] font-semibold text-leaf hover:underline">
-                Novo projeto
-              </Link>
-            ) : undefined
-          }
-        >
-          <span id="projetos">Projetos</span>
+      <section aria-labelledby="passatempos">
+        <SectionTitle>
+          <span id="passatempos">Passatempos</span>
         </SectionTitle>
-        {projects.length > 0 ? (
-          <ul className="grid grid-cols-2 gap-3">
-            {projects.map((p) => {
-              const it = interestOf(p.interestSlug);
-              const status = isOneOf(PROJECT_STATUSES, p.status) ? PROJECT_STATUS_META[p.status] : PROJECT_STATUS_META.in_progress;
-              const hasImage = p.cover && uploadKind(p.cover.mimeType) === "image";
+        {paths.length > 0 ? (
+          <ul className="space-y-2.5">
+            {paths.map((p) => {
+              const doneLessons = p.lessons.filter((l) => l.state === "done").length;
+              const finished = p.total > 0 && p.solved === p.total;
               return (
-                <li key={p.id}>
+                <li key={p.hobby.slug}>
                   <Link
-                    href={`/projetos/${p.id}`}
-                    className="block h-full overflow-hidden rounded-[var(--radius-card)] bg-white shadow-[var(--shadow-card)] transition hover:shadow-[0_1px_2px_rgb(29_42_33/0.06),0_12px_28px_-12px_rgb(29_42_33/0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+                    href={`/aprender/${p.hobby.slug}`}
+                    className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-[var(--shadow-card)] transition hover:bg-cream-dark/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
                   >
-                    {hasImage && p.cover ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={uploadUrl(p.cover.id)} alt="" loading="lazy" className="h-28 w-full bg-cream-dark object-cover" />
-                    ) : (
-                      <span className={cn("flex h-28 items-center justify-center text-[40px]", tintClass(interestCardTint(it.tint)))} aria-hidden>
-                        {it.emoji}
+                    <span
+                      className={cn("flex size-12 shrink-0 items-center justify-center rounded-2xl text-2xl", tintClass(interestCardTint(p.hobby.tint)))}
+                      aria-hidden
+                    >
+                      {p.hobby.emoji}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="truncate font-bold text-ink">{p.hobby.name}</span>
+                        <span className="shrink-0 text-[14px] font-semibold text-ink-soft">{p.percent}%</span>
                       </span>
-                    )}
-                    <span className="block p-3">
-                      <span className="block line-clamp-2 font-bold leading-snug text-ink">{p.title}</span>
-                      <Badge tone={status.tone} className="mt-2">
-                        <span aria-hidden>{status.emoji}</span>
-                        {status.label}
-                      </Badge>
+                      <ProgressMeter value={p.percent} label={`Progresso de ${user.name} em ${p.hobby.name}`} className="mt-1.5" />
+                      <span className="mt-1 block text-[13px] text-muted">
+                        {finished
+                          ? "Percurso concluído 🏁"
+                          : p.solved === 0
+                            ? "A começar"
+                            : `${p.solved} de ${p.total} exercícios · ${doneLessons} de ${p.lessons.length} ${p.lessons.length === 1 ? "lição" : "lições"}`}
+                      </span>
                     </span>
                   </Link>
                 </li>
@@ -218,8 +173,17 @@ export default async function ProfilePage(props: PageProps<"/perfil/[id]">) {
             })}
           </ul>
         ) : (
-          <EmptyState emoji="📁" title={isOwn ? "Ainda não tens projetos" : `${name1} ainda não tem projetos públicos`}>
-            {isOwn ? "Um projeto pode ser pequeno. Começa um quando te apetecer." : "Quando começar um projeto, vais vê-lo aqui."}
+          <EmptyState emoji="🌱" title={isOwn ? "Ainda não escolheste passatempos" : `${name1} ainda não escolheu passatempos`}>
+            {isOwn ? (
+              <>
+                <Link href="/explorar" className="font-semibold text-leaf hover:underline">
+                  Explora os passatempos
+                </Link>{" "}
+                e começa a primeira lição.
+              </>
+            ) : (
+              "Quando começar um percurso, o progresso aparece aqui."
+            )}
           </EmptyState>
         )}
       </section>
@@ -240,8 +204,8 @@ export default async function ProfilePage(props: PageProps<"/perfil/[id]">) {
             ))}
           </ul>
         ) : (
-          <EmptyState emoji="✨" title="As conquistas vão aparecer aqui">
-            Cada pequena evolução conta.
+          <EmptyState emoji="✨" title={isOwn ? "As tuas conquistas vão aparecer aqui" : `${name1} ainda não tem conquistas`}>
+            Cada exercício resolvido e cada lição concluída contam.
           </EmptyState>
         )}
       </section>
@@ -258,7 +222,7 @@ export default async function ProfilePage(props: PageProps<"/perfil/[id]">) {
           </div>
         ) : (
           <EmptyState emoji="💬" title={isOwn ? "Ainda não publicaste nada" : `${name1} ainda não publicou nada`}>
-            {isOwn ? "Partilha uma pergunta, uma descoberta ou algo que estejas a criar." : "Quando partilhar algo na comunidade, aparece aqui."}
+            {isOwn ? "Partilha uma pergunta ou uma descoberta das tuas lições." : "Quando partilhar algo na comunidade, aparece aqui."}
           </EmptyState>
         )}
       </section>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { requireOnboardedUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { INTERESTS, getInterest, isCustomInterest } from "@/lib/content";
+import { getHobbyMeta, getHobbyPath, listPublishedHobbies } from "@/lib/learning/catalog";
 import { getSeedProfile } from "@/lib/services/seed";
 import { GOALS, isOneOf, parseJson, type Goal } from "@/lib/types";
 import { personalityLabel } from "@/lib/mascot";
@@ -12,7 +12,9 @@ import { Mascot } from "@/components/mascot";
 import { experienceTitle } from "@/app/onboarding/options";
 import { ProfileForm } from "./profile-form";
 import { RhythmForm } from "./rhythm-form";
+import { hobbyTintBg } from "@/app/(app)/crescer/_components/hobby";
 import { AddInterestForm } from "./add-interest-form";
+import { HobbyList, type HobbyRow } from "./hobby-list";
 import { PasswordForm } from "./password-form";
 import { DeleteAccount, LogoutButton } from "./account-actions";
 
@@ -20,19 +22,33 @@ export const metadata: Metadata = { title: "Definições" };
 
 export default async function SettingsPage() {
   const user = await requireOnboardedUser();
-  const [userInterests, roadmaps, { seed, mascot }] = await Promise.all([
+  const [userInterests, published, { seed, mascot }] = await Promise.all([
     db.userInterest.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" } }),
-    db.roadmap.findMany({
-      where: { userId: user.id },
-      select: { interestSlug: true, stages: { where: { status: "current" }, select: { title: true }, take: 1 } },
-    }),
+    listPublishedHobbies(),
     getSeedProfile(user.id),
   ]);
 
   const goals = parseJson<unknown[]>(user.goals, []).filter((g): g is Goal => isOneOf(GOALS, g));
-  const currentStage = new Map(roadmaps.map((r) => [r.interestSlug, r.stages[0]?.title ?? null]));
   const chosen = new Set(userInterests.map((u) => u.interestSlug));
-  const available = INTERESTS.filter((i) => !chosen.has(i.slug)).map(({ slug, name, emoji }) => ({ slug, name, emoji }));
+  const available = published.filter((h) => !chosen.has(h.slug)).map(({ slug, name, emoji }) => ({ slug, name, emoji }));
+  const rows: HobbyRow[] = await Promise.all(
+    userInterests.map(async (ui) => {
+      const [meta, path] = await Promise.all([getHobbyMeta(ui.interestSlug), getHobbyPath(user.id, ui.interestSlug)]);
+      const progress = path
+        ? path.total > 0
+          ? `${path.percent}% do percurso`
+          : "Lições a caminho"
+        : "Indisponível de momento";
+      return {
+        slug: ui.interestSlug,
+        name: meta.name,
+        emoji: meta.emoji,
+        tintClass: hobbyTintBg(meta.tint),
+        detail: `${experienceTitle(ui.experience)} · ${progress}`,
+        href: path ? `/aprender/${ui.interestSlug}` : null,
+      };
+    }),
+  );
 
   return (
     <>
@@ -60,45 +76,10 @@ export default async function SettingsPage() {
       </Card>
 
       <SectionTitle className="scroll-mt-4">
-        <span id="interesses">Os meus interesses</span>
+        <span id="interesses">Os meus passatempos</span>
       </SectionTitle>
       <Card>
-        {userInterests.length === 0 ? (
-          <p className="mb-4 text-[15px] text-muted">Ainda não tens interesses. Planta o primeiro quando te apetecer.</p>
-        ) : (
-          <ul className="mb-4 divide-y divide-line">
-            {userInterests.map((ui) => {
-              const interest = getInterest(ui.interestSlug, ui.customName);
-              const stage = currentStage.get(ui.interestSlug);
-              const content = (
-                <>
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-leaf-mist text-xl" aria-hidden>
-                    {interest.emoji}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-ink">{interest.name}</span>
-                    <span className="block truncate text-[14px] text-muted">
-                      {experienceTitle(ui.experience)}
-                      {stage ? ` · ${stage}` : ""}
-                    </span>
-                  </span>
-                </>
-              );
-              return (
-                <li key={ui.id}>
-                  {isCustomInterest(ui.interestSlug) ? (
-                    <div className="flex items-center gap-3 py-3">{content}</div>
-                  ) : (
-                    <Link href={`/interesses/${ui.interestSlug}`} className="flex items-center gap-3 py-3 hover:opacity-80">
-                      {content}
-                      <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
-                    </Link>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <HobbyList rows={rows} />
         <AddInterestForm available={available} />
       </Card>
 

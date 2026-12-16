@@ -12,7 +12,7 @@ export default async function RegisterPage() {
   return (
     <AuthShell
       title="Vamos plantar a tua semente"
-      subtitle="Cria a tua conta. Leva menos de um minuto."
+      subtitle="Cria a tua conta e resolve o primeiro desafio em poucos minutos."
       footer={
         <>
           <p>

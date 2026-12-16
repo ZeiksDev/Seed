@@ -1,8 +1,8 @@
-import type { InterestTint } from "@/lib/content";
+import type { Tint } from "@/lib/types";
 
-/** Cor de cartão (tints de <Card/>) para a cor de um interesse do catálogo. */
-export function interestCardTint(tint: InterestTint) {
-  const map = {
+/** Cor de cartão (tints de <Card/>) para a cor de destaque de um passatempo. */
+export function interestCardTint(tint: Tint | string) {
+  const map: Record<Tint, "peach" | "sky" | "lilac" | "sun" | "leaf" | "pink" | "teal"> = {
     peach: "peach",
     blue: "sky",
     purple: "lilac",
@@ -10,6 +10,6 @@ export function interestCardTint(tint: InterestTint) {
     green: "leaf",
     pink: "pink",
     teal: "teal",
-  } as const;
-  return map[tint];
+  };
+  return map[tint as Tint] ?? "leaf";
 }

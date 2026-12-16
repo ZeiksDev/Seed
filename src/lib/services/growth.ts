@@ -1,28 +1,35 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { getInterest, getQuickActivity } from "../content";
+import { getHobbyMeta, PUBLISHED, type HobbySummary } from "../learning/catalog";
 import { POST_TYPES, isOneOf, type PostType } from "../types";
 import { addMonths, calendarParts, monthStart, monthsBetween } from "../format";
 
 // ---------------------------------------------------------------------------
 // Crescer — evolução real ao longo do tempo (nunca dias seguidos).
+// Tudo aqui é calculado a partir do que a própria pessoa fez: tentativas, exercícios resolvidos,
+// lições concluídas, conquistas, projetos e publicações. Os exemplos do backoffice nunca entram.
 // ---------------------------------------------------------------------------
 
+/** Passatempo como aparece no histórico (pode já não estar publicado). */
+export type HobbyRef = { slug: string; name: string; emoji: string; tint: string; href: string | null };
+
 export type GrowthCounts = {
+  hobbies: number;
+  hobbiesPractised: number;
+  exercisesSolved: number;
+  attempts: number;
+  lessonsCompleted: number;
+  milestones: number;
   projects: number;
   finishedProjects: number;
-  exercisesCompleted: number;
-  quickActivities: number;
   posts: number;
   peopleHelped: number;
-  newTechniques: number;
-  milestones: number;
 };
 
 export type Creation = {
   id: string;
-  source: "exercise" | "project-entry" | "project-cover" | "post";
+  source: "project-entry" | "project-cover" | "post";
   date: Date;
   label: string;
   interestSlug: string | null;
@@ -42,24 +49,25 @@ export type TimelineEvent = {
 export type ComparisonRow = { key: string; label: string; then: number; now: number };
 
 export type PeriodComparison = {
-  /** "6 meses" quando a conta tem pelo menos 6 meses; caso contrário compara com o início. */
+  /** "Há 6 meses" quando a conta tem pelo menos 6 meses; caso contrário compara com o início. */
   since: Date;
   sinceLabel: string;
   rows: ComparisonRow[];
-  /** O que aprendeste desde então (títulos de exercícios concluídos). */
-  learned: { id: string; title: string }[];
+  /** Lições concluídas desde então. */
+  learned: { id: string; title: string; hobby: HobbyRef }[];
 };
 
 export type YearlyRetrospective = {
   from: Date;
   to: Date;
-  exercisesCompleted: number;
+  exercisesSolved: number;
+  lessonsCompleted: number;
   projectsStarted: number;
   projectsFinished: number;
   posts: number;
   peopleHelped: number;
   milestones: { id: string; emoji: string; title: string; achievedAt: Date }[];
-  favouriteInterest: { slug: string; name: string; emoji: string; exercises: number } | null;
+  favouriteHobby: (HobbyRef & { exercises: number }) | null;
   busiestMonth: { year: number; month: number; total: number } | null;
 };
 
@@ -77,6 +85,10 @@ export type GrowthSummary = {
 
 const IMAGE_UPLOAD = { mimeType: { startsWith: "image/" } } satisfies Prisma.UploadWhereInput;
 const UPLOAD_SELECT = { id: true, mimeType: true, originalName: true } as const;
+const HOBBY_SELECT = { slug: true, name: true, emoji: true, tint: true, status: true } as const;
+
+/** Quantos eventos de cada fonte entram na linha do tempo (a página mostra os mais recentes). */
+const TIMELINE_SOURCE_LIMIT = 100;
 
 function snippet(text: string, max = 60) {
   const clean = text.replace(/\s+/g, " ").trim();
@@ -84,9 +96,15 @@ function snippet(text: string, max = 60) {
   return `${clean.slice(0, max - 1).trimEnd()}…`;
 }
 
-async function customNames(userId: string) {
-  const list = await db.userInterest.findMany({ where: { userId }, select: { interestSlug: true, customName: true } });
-  return new Map(list.map((i) => [i.interestSlug, i.customName]));
+function hobbyRef(h: { slug: string; name: string; emoji: string; tint: string; status: string }): HobbyRef {
+  return { slug: h.slug, name: h.name, emoji: h.emoji, tint: h.tint, href: h.status === PUBLISHED ? `/aprender/${h.slug}` : null };
+}
+
+/** Resolve vários slugs de passatempo (projetos e publicações guardam só o slug). */
+export async function resolveHobbies(slugs: (string | null | undefined)[]): Promise<Map<string, HobbySummary>> {
+  const unique = [...new Set(slugs.filter((s): s is string => Boolean(s)))];
+  const metas = await Promise.all(unique.map((s) => getHobbyMeta(s)));
+  return new Map(unique.map((s, i) => [s, metas[i]!]));
 }
 
 /** Número de pessoas diferentes ajudadas (comentários em publicações de outras pessoas). */
@@ -98,20 +116,31 @@ async function countPeopleHelped(userId: string, range?: Prisma.DateTimeFilter) 
   return new Set(rows.map((r) => r.post.authorId)).size;
 }
 
-function techniqueKey(e: { templateKey: string | null; title: string }) {
-  return e.templateKey ?? `title:${e.title.toLowerCase()}`;
+/** Passatempos diferentes em que a pessoa já respondeu a exercícios (opcionalmente até uma data). */
+async function countHobbiesPractised(userId: string, until?: Date) {
+  const rows = until
+    ? await db.$queryRaw<{ n: number }[]>`
+        SELECT COUNT(DISTINCT l."hobbyId")::int AS n
+        FROM "ExerciseAttempt" a
+        JOIN "Exercise" e ON e."id" = a."exerciseId"
+        JOIN "Lesson" l ON l."id" = e."lessonId"
+        WHERE a."userId" = ${userId} AND a."createdAt" <= ${until}`
+    : await db.$queryRaw<{ n: number }[]>`
+        SELECT COUNT(DISTINCT l."hobbyId")::int AS n
+        FROM "ExerciseAttempt" a
+        JOIN "Exercise" e ON e."id" = a."exerciseId"
+        JOIN "Lesson" l ON l."id" = e."lessonId"
+        WHERE a."userId" = ${userId}`;
+  return Number(rows[0]?.n ?? 0);
 }
 
 // ---------- Criações (primeira vs mais recente) ----------
+// Os exercícios resolvem-se dentro da app; as criações com imagem vêm do diário de projetos
+// (opcional, criado pela própria pessoa) e das publicações na comunidade.
 
 async function findCreation(userId: string, order: "asc" | "desc", imagesOnly: boolean): Promise<Creation | null> {
   const uploadFilter = imagesOnly ? IMAGE_UPLOAD : {};
-  const [exercise, entry, cover, attachment] = await Promise.all([
-    db.exercise.findFirst({
-      where: { userId, completedAt: { not: null }, ...(imagesOnly ? { resultUpload: IMAGE_UPLOAD } : {}) },
-      orderBy: { completedAt: order },
-      select: { id: true, title: true, interestSlug: true, completedAt: true, resultUpload: { select: UPLOAD_SELECT } },
-    }),
+  const [entry, cover, attachment] = await Promise.all([
     db.projectEntry.findFirst({
       where: { project: { userId }, ...(imagesOnly ? { upload: { ...uploadFilter, userId } } : {}) },
       orderBy: { createdAt: order },
@@ -140,22 +169,10 @@ async function findCreation(userId: string, order: "asc" | "desc", imagesOnly: b
       : null,
   ]);
 
-  const isImage = (u: { mimeType: string } | null | undefined) => !!u && u.mimeType.startsWith("image/");
   const ownedImage = <T extends { mimeType: string; userId: string; id: string; originalName: string }>(u: T | null) =>
-    u && isImage(u) && u.userId === userId ? { id: u.id, mimeType: u.mimeType, originalName: u.originalName } : null;
+    u && u.mimeType.startsWith("image/") && u.userId === userId ? { id: u.id, mimeType: u.mimeType, originalName: u.originalName } : null;
 
   const candidates: Creation[] = [];
-  if (exercise?.completedAt) {
-    candidates.push({
-      id: `exercise:${exercise.id}`,
-      source: "exercise",
-      date: exercise.completedAt,
-      label: exercise.title,
-      interestSlug: exercise.interestSlug,
-      upload: isImage(exercise.resultUpload) ? exercise.resultUpload : null,
-      href: `/exercicios/${exercise.id}`,
-    });
-  }
   if (entry) {
     candidates.push({
       id: `entry:${entry.id}`,
@@ -206,30 +223,89 @@ export async function getFirstAndLatestCreations(userId: string) {
 // ---------- Linha do tempo ----------
 
 // Conquistas que já aparecem na linha do tempo através de eventos mais concretos.
-const TIMELINE_SKIP_MILESTONES = new Set(["planted", "first-project", "first-project-finished", "first-stage"]);
+const TIMELINE_SKIP_MILESTONES = new Set(["planted", "first-lesson", "first-project", "first-project-finished"]);
+
+const POST_EVENT: Record<PostType, { emoji: string; verb: string }> = {
+  question: { emoji: "❓", verb: "Fizeste uma pergunta" },
+  discovery: { emoji: "🔎", verb: "Partilhaste uma descoberta" },
+  discussion: { emoji: "💬", verb: "Abriste uma conversa" },
+  showcase: { emoji: "🏆", verb: "Mostraste o teu trabalho" },
+  opportunity: { emoji: "📣", verb: "Partilhaste uma oportunidade" },
+  workshop: { emoji: "🧑‍🏫", verb: "Partilhaste um workshop" },
+};
+
+type FirstAttemptRow = { slug: string; name: string; emoji: string; tint: string; status: string; title: string; createdAt: Date };
+
+/** Primeira tentativa em cada passatempo (a mais antiga de todas é o primeiro exercício). */
+async function firstAttemptsByHobby(userId: string) {
+  return db.$queryRaw<FirstAttemptRow[]>`
+    SELECT DISTINCT ON (h."id")
+      h."slug" AS slug, h."name" AS name, h."emoji" AS emoji, h."tint" AS tint, h."status" AS status,
+      e."title" AS title, a."createdAt" AS "createdAt"
+    FROM "ExerciseAttempt" a
+    JOIN "Exercise" e ON e."id" = a."exerciseId"
+    JOIN "Lesson" l ON l."id" = e."lessonId"
+    JOIN "Hobby" h ON h."id" = l."hobbyId"
+    WHERE a."userId" = ${userId}
+    ORDER BY h."id", a."createdAt" ASC`;
+}
 
 export async function getTimeline(userId: string, createdAt: Date): Promise<TimelineEvent[]> {
-  const [milestones, projects, stages] = await Promise.all([
+  const [milestones, projects, lessons, firstAttempts, posts] = await Promise.all([
     db.milestone.findMany({ where: { userId }, orderBy: { achievedAt: "asc" } }),
     db.project.findMany({
       where: { userId },
       orderBy: { createdAt: "asc" },
+      take: TIMELINE_SOURCE_LIMIT,
       select: { id: true, title: true, createdAt: true, finishedAt: true, status: true },
     }),
-    db.roadmapStage.findMany({
-      where: { roadmap: { userId }, status: "done", completedAt: { not: null }, startedAt: { not: null } },
-      select: { id: true, title: true, completedAt: true, roadmap: { select: { interestSlug: true } } },
+    db.lessonProgress.findMany({
+      where: { userId, completedAt: { not: null } },
+      orderBy: { completedAt: "desc" },
+      take: TIMELINE_SOURCE_LIMIT,
+      select: { lessonId: true, completedAt: true, lesson: { select: { title: true, hobby: { select: HOBBY_SELECT } } } },
+    }),
+    firstAttemptsByHobby(userId),
+    db.post.findMany({
+      where: { authorId: userId },
+      orderBy: { createdAt: "desc" },
+      take: TIMELINE_SOURCE_LIMIT,
+      select: { id: true, type: true, body: true, createdAt: true },
     }),
   ]);
-  const names = await customNames(userId);
 
-  const events: TimelineEvent[] = [
-    { id: "planted", date: createdAt, emoji: "🌱", text: "Plantaste a semente 🌱" },
-  ];
+  const planted = milestones.find((m) => m.key === "planted");
+  const events: TimelineEvent[] = [{ id: "planted", date: planted?.achievedAt ?? createdAt, emoji: "🌱", text: "Plantaste a semente" }];
+
   for (const m of milestones) {
     if (TIMELINE_SKIP_MILESTONES.has(m.key)) continue;
     events.push({ id: `m:${m.id}`, date: m.achievedAt, emoji: m.emoji, text: m.title });
   }
+
+  [...firstAttempts]
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+    .forEach((row, i) => {
+      const hobby = hobbyRef(row);
+      events.push({
+        id: `a:${row.slug}`,
+        date: row.createdAt,
+        emoji: row.emoji,
+        text: i === 0 ? `Respondeste ao teu primeiro exercício: “${row.title}” (${row.name})` : `Começaste a praticar ${row.name}`,
+        href: hobby.href ?? undefined,
+      });
+    });
+
+  for (const l of lessons) {
+    const hobby = hobbyRef(l.lesson.hobby);
+    events.push({
+      id: `l:${l.lessonId}`,
+      date: l.completedAt!,
+      emoji: "🪜",
+      text: `Concluíste a lição “${l.lesson.title}” em ${hobby.name}`,
+      href: hobby.href ?? undefined,
+    });
+  }
+
   projects.forEach((p, i) => {
     events.push({
       id: `p:${p.id}`,
@@ -239,28 +315,31 @@ export async function getTimeline(userId: string, createdAt: Date): Promise<Time
       href: `/projetos/${p.id}`,
     });
   });
-  const finished = projects
+  projects
     .filter((p) => p.status === "finished" && p.finishedAt)
-    .sort((a, b) => a.finishedAt!.getTime() - b.finishedAt!.getTime());
-  finished.forEach((p, i) => {
-    events.push({
-      id: `f:${p.id}`,
-      date: p.finishedAt!,
-      emoji: "🎉",
-      text: i === 0 ? `Terminaste o teu primeiro projeto: “${p.title}”` : `Terminaste “${p.title}”`,
-      href: `/projetos/${p.id}`,
+    .sort((a, b) => a.finishedAt!.getTime() - b.finishedAt!.getTime())
+    .forEach((p, i) => {
+      events.push({
+        id: `f:${p.id}`,
+        date: p.finishedAt!,
+        emoji: "🎉",
+        text: i === 0 ? `Terminaste o teu primeiro projeto: “${p.title}”` : `Terminaste “${p.title}”`,
+        href: `/projetos/${p.id}`,
+      });
     });
-  });
-  for (const s of stages) {
-    const interest = getInterest(s.roadmap.interestSlug, names.get(s.roadmap.interestSlug));
+
+  for (const post of posts) {
+    const meta = isOneOf(POST_TYPES, post.type) ? POST_EVENT[post.type] : POST_EVENT.discussion;
+    const body = snippet(post.body, 50);
     events.push({
-      id: `s:${s.id}`,
-      date: s.completedAt!,
-      emoji: "🪜",
-      text: `Concluíste a etapa “${s.title}” em ${interest.name}`,
-      href: `/crescer?tab=percurso&interesse=${encodeURIComponent(interest.slug)}`,
+      id: `post:${post.id}`,
+      date: post.createdAt,
+      emoji: meta.emoji,
+      text: body ? `${meta.verb}: “${body}”` : meta.verb,
+      href: `/comunidade/${post.id}`,
     });
   }
+
   return events.sort((a, b) => b.date.getTime() - a.date.getTime() || a.id.localeCompare(b.id));
 }
 
@@ -268,27 +347,16 @@ export async function getTimeline(userId: string, createdAt: Date): Promise<Time
 
 async function cumulativeAt(userId: string, at: Date | null) {
   const before = at ? { lte: at } : undefined;
-  const [exercises, projects, finished, posts, activities, helped, techniques] = await Promise.all([
-    db.exercise.count({ where: { userId, completedAt: before ?? { not: null } } }),
+  const [solved, lessons, hobbies, projects, finished, posts, helped] = await Promise.all([
+    db.exerciseProgress.count({ where: { userId, solvedAt: before ?? { not: null } } }),
+    db.lessonProgress.count({ where: { userId, completedAt: before ?? { not: null } } }),
+    countHobbiesPractised(userId, at ?? undefined),
     db.project.count({ where: { userId, ...(before ? { createdAt: before } : {}) } }),
     db.project.count({ where: { userId, status: "finished", finishedAt: before ?? { not: null } } }),
     db.post.count({ where: { authorId: userId, ...(before ? { createdAt: before } : {}) } }),
-    db.quickActivityLog.count({ where: { userId, ...(before ? { createdAt: before } : {}) } }),
     countPeopleHelped(userId, before),
-    db.exercise.findMany({
-      where: { userId, completedAt: before ?? { not: null } },
-      select: { templateKey: true, title: true },
-    }),
   ]);
-  return {
-    exercises,
-    projects,
-    finished,
-    posts,
-    activities,
-    helped,
-    techniques: new Set(techniques.map(techniqueKey)).size,
-  };
+  return { solved, lessons, hobbies, projects, finished, posts, helped };
 }
 
 async function getComparison(userId: string, createdAt: Date, now: Date): Promise<PeriodComparison> {
@@ -298,35 +366,45 @@ async function getComparison(userId: string, createdAt: Date, now: Date): Promis
   const [then, current, learned] = await Promise.all([
     cumulativeAt(userId, hasSixMonths ? since : new Date(createdAt.getTime() - 1)),
     cumulativeAt(userId, null),
-    db.exercise.findMany({
+    db.lessonProgress.findMany({
       where: { userId, completedAt: { gt: since } },
       orderBy: { completedAt: "desc" },
       take: 5,
-      select: { id: true, title: true },
+      select: { lessonId: true, lesson: { select: { title: true, hobby: { select: HOBBY_SELECT } } } },
     }),
   ]);
   const rows: ComparisonRow[] = [
-    { key: "exercises", label: "Exercícios completos", then: then.exercises, now: current.exercises },
-    { key: "techniques", label: "Técnicas diferentes", then: then.techniques, now: current.techniques },
+    { key: "solved", label: "Exercícios resolvidos", then: then.solved, now: current.solved },
+    { key: "lessons", label: "Lições concluídas", then: then.lessons, now: current.lessons },
+    { key: "hobbies", label: "Passatempos praticados", then: then.hobbies, now: current.hobbies },
     { key: "projects", label: "Projetos começados", then: then.projects, now: current.projects },
     { key: "finished", label: "Projetos terminados", then: then.finished, now: current.finished },
     { key: "posts", label: "Partilhas na comunidade", then: then.posts, now: current.posts },
     { key: "helped", label: "Pessoas que ajudaste", then: then.helped, now: current.helped },
   ];
-  return { since, sinceLabel: hasSixMonths ? "Há 6 meses" : "No início", rows, learned };
+  return {
+    since,
+    sinceLabel: hasSixMonths ? "Há 6 meses" : "No início",
+    rows,
+    learned: learned.map((l) => ({ id: l.lessonId, title: l.lesson.title, hobby: hobbyRef(l.lesson.hobby) })),
+  };
 }
 
 async function getYearly(userId: string, createdAt: Date, now: Date): Promise<YearlyRetrospective | null> {
   if (monthsBetween(createdAt, now) < 12) return null;
   const from = addMonths(now, -12);
   const range = { gte: from, lte: now };
-  const [exercises, projectsStarted, projectsFinished, posts, activities, peopleHelped, milestones] = await Promise.all([
-    db.exercise.findMany({ where: { userId, completedAt: range }, select: { interestSlug: true, completedAt: true } }),
+  const [solved, lessons, projectsStarted, projectsFinished, posts, entries, peopleHelped, milestones] = await Promise.all([
+    db.exerciseProgress.findMany({
+      where: { userId, solvedAt: range },
+      select: { solvedAt: true, exercise: { select: { lesson: { select: { hobby: { select: HOBBY_SELECT } } } } } },
+    }),
+    db.lessonProgress.findMany({ where: { userId, completedAt: range }, select: { completedAt: true } }),
     db.project.count({ where: { userId, createdAt: range } }),
     db.project.count({ where: { userId, status: "finished", finishedAt: range } }),
     db.post.findMany({ where: { authorId: userId, createdAt: range }, select: { createdAt: true } }),
-    db.quickActivityLog.findMany({ where: { userId, createdAt: range }, select: { createdAt: true } }),
-    countPeopleHelped(userId, { gte: from }),
+    db.projectEntry.findMany({ where: { project: { userId }, createdAt: range }, select: { createdAt: true } }),
+    countPeopleHelped(userId, range),
     db.milestone.findMany({
       where: { userId, achievedAt: range },
       orderBy: { achievedAt: "asc" },
@@ -334,15 +412,14 @@ async function getYearly(userId: string, createdAt: Date, now: Date): Promise<Ye
     }),
   ]);
 
-  const byInterest = new Map<string, number>();
-  for (const e of exercises) byInterest.set(e.interestSlug, (byInterest.get(e.interestSlug) ?? 0) + 1);
-  let favouriteInterest: YearlyRetrospective["favouriteInterest"] = null;
-  const top = [...byInterest.entries()].sort((a, b) => b[1] - a[1])[0];
-  if (top) {
-    const names = await customNames(userId);
-    const interest = getInterest(top[0], names.get(top[0]));
-    favouriteInterest = { slug: interest.slug, name: interest.name, emoji: interest.emoji, exercises: top[1] };
+  const byHobby = new Map<string, { hobby: HobbyRef; count: number }>();
+  for (const s of solved) {
+    const h = s.exercise.lesson.hobby;
+    const row = byHobby.get(h.slug) ?? { hobby: hobbyRef(h), count: 0 };
+    row.count += 1;
+    byHobby.set(h.slug, row);
   }
+  const top = [...byHobby.values()].sort((a, b) => b.count - a.count)[0];
 
   const byMonth = new Map<string, number>();
   const bump = (d: Date | null) => {
@@ -351,50 +428,46 @@ async function getYearly(userId: string, createdAt: Date, now: Date): Promise<Ye
     const key = `${year}-${month}`;
     byMonth.set(key, (byMonth.get(key) ?? 0) + 1);
   };
-  exercises.forEach((e) => bump(e.completedAt));
+  solved.forEach((s) => bump(s.solvedAt));
+  lessons.forEach((l) => bump(l.completedAt));
   posts.forEach((p) => bump(p.createdAt));
-  activities.forEach((a) => bump(a.createdAt));
+  entries.forEach((e) => bump(e.createdAt));
   const busiest = [...byMonth.entries()].sort((a, b) => b[1] - a[1])[0];
-  const busiestMonth = busiest
-    ? { year: Number(busiest[0].split("-")[0]), month: Number(busiest[0].split("-")[1]), total: busiest[1] }
-    : null;
 
   return {
     from,
     to: now,
-    exercisesCompleted: exercises.length,
+    exercisesSolved: solved.length,
+    lessonsCompleted: lessons.length,
     projectsStarted,
     projectsFinished,
     posts: posts.length,
     peopleHelped,
     milestones,
-    favouriteInterest,
-    busiestMonth,
+    favouriteHobby: top ? { ...top.hobby, exercises: top.count } : null,
+    busiestMonth: busiest
+      ? { year: Number(busiest[0].split("-")[0]), month: Number(busiest[0].split("-")[1]), total: busiest[1] }
+      : null,
   };
 }
 
 // ---------- Resumo ----------
 
 export async function getGrowthCounts(userId: string): Promise<GrowthCounts> {
-  const [projects, finishedProjects, exercises, quickActivities, posts, peopleHelped, milestones] = await Promise.all([
-    db.project.count({ where: { userId } }),
-    db.project.count({ where: { userId, status: "finished" } }),
-    db.exercise.findMany({ where: { userId, completedAt: { not: null } }, select: { templateKey: true, title: true } }),
-    db.quickActivityLog.count({ where: { userId } }),
-    db.post.count({ where: { authorId: userId } }),
-    countPeopleHelped(userId),
-    db.milestone.count({ where: { userId } }),
-  ]);
-  return {
-    projects,
-    finishedProjects,
-    exercisesCompleted: exercises.length,
-    quickActivities,
-    posts,
-    peopleHelped,
-    newTechniques: new Set(exercises.map(techniqueKey)).size,
-    milestones,
-  };
+  const [hobbies, hobbiesPractised, exercisesSolved, attempts, lessonsCompleted, milestones, projects, finishedProjects, posts, peopleHelped] =
+    await Promise.all([
+      db.userInterest.count({ where: { userId } }),
+      countHobbiesPractised(userId),
+      db.exerciseProgress.count({ where: { userId, solvedAt: { not: null } } }),
+      db.exerciseAttempt.count({ where: { userId } }),
+      db.lessonProgress.count({ where: { userId, completedAt: { not: null } } }),
+      db.milestone.count({ where: { userId } }),
+      db.project.count({ where: { userId } }),
+      db.project.count({ where: { userId, status: "finished" } }),
+      db.post.count({ where: { authorId: userId } }),
+      countPeopleHelped(userId),
+    ]);
+  return { hobbies, hobbiesPractised, exercisesSolved, attempts, lessonsCompleted, milestones, projects, finishedProjects, posts, peopleHelped };
 }
 
 export async function getGrowthSummary(userId: string): Promise<GrowthSummary> {
@@ -428,8 +501,10 @@ export type MonthlyReport = {
   month: number; // 1-12
   start: Date;
   end: Date;
-  exercises: { id: string; title: string; interestSlug: string; completedAt: Date }[];
-  activities: { total: number; minutes: number; byTitle: { title: string; count: number }[] };
+  exercisesSolved: { id: string; title: string; lessonTitle: string; hobby: HobbyRef; solvedAt: Date }[];
+  attempts: number;
+  hobbiesPractised: (HobbyRef & { attempts: number })[];
+  lessonsCompleted: { id: string; title: string; hobby: HobbyRef; completedAt: Date }[];
   projectsTouched: { id: string; title: string; status: string; entries: number }[];
   projectsFinished: { id: string; title: string }[];
   postsByType: { type: PostType; count: number }[];
@@ -437,7 +512,6 @@ export type MonthlyReport = {
   commentsGiven: number;
   peopleHelped: number;
   milestones: { id: string; emoji: string; title: string; achievedAt: Date }[];
-  stagesCompleted: { id: string; title: string; interestSlug: string }[];
   images: { id: string; mimeType: string; originalName: string }[];
   /** Soma simples de tudo o que aconteceu; 0 = um mês calmo. */
   total: number;
@@ -456,22 +530,39 @@ export function monthParam(date: Date) {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
 
+type AttemptsByHobbyRow = { slug: string; name: string; emoji: string; tint: string; status: string; attempts: number };
+
 export async function getMonthlyReport(userId: string, year: number, month: number): Promise<MonthlyReport> {
   // Limites do mês no calendário de Lisboa (o servidor corre em UTC).
   const start = monthStart(year, month);
   const end = monthStart(year, month + 1);
   const range = { gte: start, lt: end };
 
-  const [exercises, activityLogs, entries, createdProjects, finished, posts, comments, peopleHelped, milestones, stages] =
+  const [solved, attemptsByHobby, lessons, entries, createdProjects, finished, posts, comments, peopleHelped, milestones] =
     await Promise.all([
-      db.exercise.findMany({
+      db.exerciseProgress.findMany({
+        where: { userId, solvedAt: range },
+        orderBy: { solvedAt: "asc" },
+        select: {
+          exerciseId: true,
+          solvedAt: true,
+          exercise: { select: { title: true, lesson: { select: { title: true, hobby: { select: HOBBY_SELECT } } } } },
+        },
+      }),
+      db.$queryRaw<AttemptsByHobbyRow[]>`
+        SELECT h."slug" AS slug, h."name" AS name, h."emoji" AS emoji, h."tint" AS tint, h."status" AS status,
+          COUNT(*)::int AS attempts
+        FROM "ExerciseAttempt" a
+        JOIN "Exercise" e ON e."id" = a."exerciseId"
+        JOIN "Lesson" l ON l."id" = e."lessonId"
+        JOIN "Hobby" h ON h."id" = l."hobbyId"
+        WHERE a."userId" = ${userId} AND a."createdAt" >= ${start} AND a."createdAt" < ${end}
+        GROUP BY h."slug", h."name", h."emoji", h."tint", h."status"
+        ORDER BY attempts DESC, h."name" ASC`,
+      db.lessonProgress.findMany({
         where: { userId, completedAt: range },
         orderBy: { completedAt: "asc" },
-        select: { id: true, title: true, interestSlug: true, completedAt: true, resultUpload: { select: UPLOAD_SELECT } },
-      }),
-      db.quickActivityLog.findMany({
-        where: { userId, createdAt: range },
-        select: { activityKey: true, interestSlug: true, durationSec: true },
+        select: { lessonId: true, completedAt: true, lesson: { select: { title: true, hobby: { select: HOBBY_SELECT } } } },
       }),
       db.projectEntry.findMany({
         where: { project: { userId }, createdAt: range },
@@ -499,23 +590,7 @@ export async function getMonthlyReport(userId: string, year: number, month: numb
         orderBy: { achievedAt: "asc" },
         select: { id: true, emoji: true, title: true, achievedAt: true },
       }),
-      db.roadmapStage.findMany({
-        where: { roadmap: { userId }, status: "done", completedAt: range, startedAt: { not: null } },
-        orderBy: { completedAt: "asc" },
-        select: { id: true, title: true, roadmap: { select: { interestSlug: true } } },
-      }),
     ]);
-
-  const names = await customNames(userId);
-  const activityCounts = new Map<string, number>();
-  let seconds = 0;
-  for (const log of activityLogs) {
-    const def = getQuickActivity(log.activityKey);
-    const interestName = getInterest(log.interestSlug, names.get(log.interestSlug)).name;
-    const title = def ? def.shortTitle.replaceAll("{interest}", interestName) : "Pequena atividade";
-    activityCounts.set(title, (activityCounts.get(title) ?? 0) + 1);
-    seconds += log.durationSec;
-  }
 
   const touched = new Map<string, { id: string; title: string; status: string; entries: number }>();
   for (const p of createdProjects) touched.set(p.id, { id: p.id, title: p.title, status: p.status, entries: 0 });
@@ -533,27 +608,37 @@ export async function getMonthlyReport(userId: string, year: number, month: numb
 
   const images: MonthlyReport["images"] = [];
   const seen = new Set<string>();
-  const pushImage = (u: { id: string; mimeType: string; originalName: string; userId?: string } | null) => {
-    if (!u || !u.mimeType.startsWith("image/") || seen.has(u.id)) return;
-    if (u.userId !== undefined && u.userId !== userId) return;
+  const pushImage = (u: { id: string; mimeType: string; originalName: string; userId: string } | null) => {
+    if (!u || !u.mimeType.startsWith("image/") || seen.has(u.id) || u.userId !== userId) return;
     seen.add(u.id);
     images.push({ id: u.id, mimeType: u.mimeType, originalName: u.originalName });
   };
-  exercises.forEach((e) => pushImage(e.resultUpload));
   entries.forEach((e) => pushImage(e.upload));
   posts.forEach((p) => p.attachments.forEach((a) => pushImage(a.upload)));
+
+  const hobbiesPractised = attemptsByHobby.map((row) => ({ ...hobbyRef(row), attempts: Number(row.attempts) }));
+  const attempts = hobbiesPractised.reduce((n, h) => n + h.attempts, 0);
 
   const report: MonthlyReport = {
     year,
     month,
     start,
     end,
-    exercises: exercises.map((e) => ({ id: e.id, title: e.title, interestSlug: e.interestSlug, completedAt: e.completedAt! })),
-    activities: {
-      total: activityLogs.length,
-      minutes: Math.round(seconds / 60),
-      byTitle: [...activityCounts.entries()].map(([title, count]) => ({ title, count })).sort((a, b) => b.count - a.count),
-    },
+    exercisesSolved: solved.map((s) => ({
+      id: s.exerciseId,
+      title: s.exercise.title,
+      lessonTitle: s.exercise.lesson.title,
+      hobby: hobbyRef(s.exercise.lesson.hobby),
+      solvedAt: s.solvedAt!,
+    })),
+    attempts,
+    hobbiesPractised,
+    lessonsCompleted: lessons.map((l) => ({
+      id: l.lessonId,
+      title: l.lesson.title,
+      hobby: hobbyRef(l.lesson.hobby),
+      completedAt: l.completedAt!,
+    })),
     projectsTouched: [...touched.values()],
     projectsFinished: finished,
     postsByType: POST_TYPES.filter((t) => typeCounts.has(t)).map((type) => ({ type, count: typeCounts.get(type)! })),
@@ -561,19 +646,17 @@ export async function getMonthlyReport(userId: string, year: number, month: numb
     commentsGiven: comments,
     peopleHelped,
     milestones,
-    stagesCompleted: stages.map((s) => ({ id: s.id, title: s.title, interestSlug: s.roadmap.interestSlug })),
     images: images.slice(0, 6),
     total: 0,
   };
   report.total =
-    report.exercises.length +
-    report.activities.total +
+    report.attempts +
+    report.lessonsCompleted.length +
     report.projectsTouched.length +
     report.projectsFinished.length +
     report.postsTotal +
     report.commentsGiven +
-    report.milestones.length +
-    report.stagesCompleted.length;
+    report.milestones.length;
   return report;
 }
 
@@ -582,10 +665,10 @@ export function monthlySummaryLine(report: MonthlyReport) {
   if (report.total === 0) return "Meses calmos também fazem parte. Quando quiseres, estou aqui.";
   const parts: string[] = [];
   const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-  if (report.exercises.length) parts.push(n(report.exercises.length, "exercício completo", "exercícios completos"));
+  if (report.exercisesSolved.length) parts.push(n(report.exercisesSolved.length, "exercício resolvido", "exercícios resolvidos"));
+  if (report.lessonsCompleted.length) parts.push(n(report.lessonsCompleted.length, "lição concluída", "lições concluídas"));
   if (report.projectsFinished.length) parts.push(n(report.projectsFinished.length, "projeto terminado", "projetos terminados"));
   else if (report.projectsTouched.length) parts.push(n(report.projectsTouched.length, "projeto com novidades", "projetos com novidades"));
-  if (report.activities.total) parts.push(n(report.activities.total, "pequena atividade", "pequenas atividades"));
   if (report.postsTotal) parts.push(n(report.postsTotal, "partilha", "partilhas"));
   if (report.peopleHelped) parts.push(n(report.peopleHelped, "pessoa ajudada", "pessoas ajudadas"));
   const list = parts.slice(0, 3);
@@ -593,15 +676,11 @@ export function monthlySummaryLine(report: MonthlyReport) {
   if (report.milestones.length > 0 && joined) {
     return `Que mês! ${joined[0]!.toUpperCase()}${joined.slice(1)}, e ainda ${report.milestones.length === 1 ? "uma conquista nova" : `${report.milestones.length} conquistas novas`}. Olha só para o que construíste.`;
   }
-  if (joined) {
-    return `Este mês contou: ${joined}. Cada passo destes faz diferença.`;
+  if (joined) return `Este mês contou: ${joined}. Cada passo destes faz diferença.`;
+  if (report.attempts) {
+    return `Este mês experimentaste ${n(report.attempts, "resposta", "respostas")}. Errar e tentar outra vez também é aprender.`;
   }
   if (report.commentsGiven) return "Este mês estiveste presente na comunidade. Isso também é crescer.";
   return "Houve movimento por aqui este mês. Cada passo pequeno conta.";
 }
 
-/** Nome do interesse com o nome personalizado da pessoa. */
-export async function interestResolver(userId: string) {
-  const names = await customNames(userId);
-  return (slug: string) => getInterest(slug, names.get(slug));
-}

@@ -17,7 +17,7 @@ export default async function ReturnPage() {
   const [{ seed, mascot }, lastWork] = await Promise.all([getSeedProfile(user.id), findLastWork(user.id)]);
 
   const line = returnLine(seed.personality).replace(/^Olá! Já passou algum tempo\.\s*/, "");
-  const subtitle = lastWork ? line : "Que bom ver-te. Quando quiseres, começamos algo novo — ao teu ritmo.";
+  const subtitle = lastWork ? line : "Que bom ver-te. Quando quiseres, começamos com um exercício curto — ao teu ritmo.";
 
   return (
     <>
@@ -28,12 +28,24 @@ export default async function ReturnPage() {
           <h1 className="mt-6 text-[30px] leading-[1.15] font-bold tracking-tight text-ink">{GREETING}</h1>
           <p className="mt-3 max-w-[340px] text-[17px] leading-snug text-ink-soft">{subtitle}</p>
 
-          {lastWork && (
+          {lastWork?.kind === "lesson" && (
+            <Card className="mt-6 w-full text-left">
+              <Eyebrow>
+                <span aria-hidden>{lastWork.hobby.emoji}</span> {lastWork.hobby.name}
+              </Eyebrow>
+              <div className="mt-1.5 text-[18px] font-bold text-ink">{lastWork.title}</div>
+              <ProgressBar value={lastWork.progress} className="mt-3" />
+              <div className="mt-3 text-[14px] text-muted">
+                Última resposta a {formatDate(lastWork.date)}
+                {lastWork.nextTitle ? ` · a seguir: ${lastWork.nextTitle}` : " · lição concluída"}
+              </div>
+            </Card>
+          )}
+          {lastWork?.kind === "project" && (
             <Card className="mt-6 w-full text-left">
               <Eyebrow>Último projeto</Eyebrow>
               <div className="mt-1.5 text-[18px] font-bold text-ink">{lastWork.title}</div>
-              {lastWork.progress !== null && <ProgressBar value={lastWork.progress} className="mt-3" />}
-              <div className="mt-3 text-[14px] text-muted">Guardado a {formatDate(lastWork.updatedAt)}</div>
+              <div className="mt-3 text-[14px] text-muted">Guardado a {formatDate(lastWork.date)}</div>
             </Card>
           )}
         </section>

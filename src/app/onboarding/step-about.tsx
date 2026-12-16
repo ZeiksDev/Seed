@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { Chip } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { Experience, Goal, WeeklyTime } from "@/lib/types";
-import { customNameOf, isCustomKey, type InterestOption } from "./draft";
+import type { InterestOption } from "./draft";
 import { ExperiencePicker } from "./experience-picker";
 import { GOAL_OPTIONS, WEEKLY_TIME_OPTIONS } from "./options";
 
@@ -29,7 +29,6 @@ export function StepAbout({
   onGoals: (value: Goal[]) => void;
 }) {
   const label = (key: string) => {
-    if (isCustomKey(key)) return { emoji: "🌱", name: customNameOf(key) };
     const i = interests.find((x) => x.slug === key);
     return { emoji: i?.emoji ?? "🌱", name: i?.name ?? key };
   };
@@ -39,7 +38,7 @@ export function StepAbout({
 
   function chooseExperience(key: string, value: Experience) {
     onExperience(key, value);
-    // Com vários interesses, passa ao próximo que ainda não tem resposta.
+    // Com vários passatempos, passa ao próximo que ainda não tem resposta.
     if (several && !experience[key]) {
       const next = picks.find((k) => k !== key && !experience[k]);
       if (next) setActive(next);
@@ -59,7 +58,7 @@ export function StepAbout({
       </h1>
 
       {several && (
-        <div className="mt-5 -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 no-scrollbar" role="tablist" aria-label="Os teus interesses">
+        <div className="mt-5 -mx-5 flex gap-2 overflow-x-auto px-5 pb-1 no-scrollbar" role="tablist" aria-label="Os teus passatempos">
           {picks.map((key) => {
             const l = label(key);
             const selected = key === activeKey;

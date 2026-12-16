@@ -1,56 +1,42 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Bell } from "lucide-react";
+import { ArrowRight, Bell, Zap } from "lucide-react";
 import { MascotBubble } from "@/components/mascot-bubble";
 import { Avatar, Badge, ButtonLink, Card, Eyebrow, ProgressBar, SectionTitle } from "@/components/ui";
 import { requireOnboardedUser, shouldWelcomeBack } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { getInterest } from "@/lib/content";
-import { firstName, formatLongDate } from "@/lib/format";
-import { homePrompt } from "@/lib/seed-voice";
 import { cn } from "@/lib/cn";
-import { getSeedProfile } from "@/lib/services/seed";
-import { getUserGroups } from "@/lib/services/groups";
+import { EXERCISE_TYPE_LABELS } from "@/lib/exercises/schema";
+import { firstName, formatLongDate, timeAgo } from "@/lib/format";
+import { getHobbyMeta } from "@/lib/learning/catalog";
+import { homePrompt } from "@/lib/seed-voice";
+import { POST_TYPE_META } from "@/lib/services/community";
 import { unreadNotificationCount } from "@/lib/services/notifications";
-import { EXERCISE_STEPS, PHASE_LABELS, phaseProgress, stepState } from "@/lib/services/exercise-progress";
-import { getCommunitySummary, getOpenExercises, tipFor, type OpenExercise } from "./data";
+import { getSeedProfile } from "@/lib/services/seed";
+import { POST_TYPES, isOneOf } from "@/lib/types";
+import { HobbyIcon, HobbyProgressCard, focusRing, plural } from "../crescer/_components/hobby";
+import { excerpt, exerciseHref, getCommunityStrip, getLearningHome, getRecentMilestones, type NextStep } from "./data";
 
 export const metadata: Metadata = { title: "Início" };
-
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf";
 
 export default async function HomePage() {
   const user = await requireOnboardedUser();
   if (shouldWelcomeBack(user)) redirect("/regresso");
 
-  const [profile, unread, interests, openExercises, groups, roadmapCount] = await Promise.all([
+  const [profile, unread, learning, milestones] = await Promise.all([
     getSeedProfile(user.id),
     unreadNotificationCount(user.id),
-    db.userInterest.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" } }),
-    getOpenExercises(user.id),
-    getUserGroups(user.id),
-    db.roadmap.count({ where: { userId: user.id } }),
+    getLearningHome(user.id),
+    getRecentMilestones(user.id),
   ]);
-  const customNames = new Map(interests.map((i) => [i.interestSlug, i.customName]));
-  const interestOf = (slug: string) => getInterest(slug, customNames.get(slug));
-
-  const primary = openExercises[0] ?? null;
-  const seen = new Set(primary ? [primary.interestSlug] : []);
-  const alsoInProgress: OpenExercise[] = [];
-  for (const ex of openExercises.slice(1)) {
-    if (seen.has(ex.interestSlug)) continue;
-    seen.add(ex.interestSlug);
-    alsoInProgress.push(ex);
-  }
-
-  const community = await getCommunitySummary(
+  const { paths, next, suggestion } = learning;
+  const community = await getCommunityStrip(
     user.id,
-    interests,
-    unread,
+    paths.map((p) => p.hobby.slug),
   );
-  const group = (primary && groups.find((g) => g.interestSlug === primary.interestSlug)) ?? groups[0] ?? null;
-  const seedName = profile.seed.name;
+
+  const hasHobbies = paths.length > 0;
+  const allSolved = hasHobbies && !next && paths.some((p) => p.total > 0) && paths.every((p) => p.total === 0 || p.solved === p.total);
 
   return (
     <>
@@ -66,10 +52,7 @@ export default async function HomePage() {
             <Link
               href="/notificacoes"
               aria-label={`Notificações: ${unread} por ler`}
-              className={cn(
-                "relative inline-flex size-12 items-center justify-center rounded-full bg-white text-ink shadow-[var(--shadow-card)]",
-                focusRing,
-              )}
+              className={cn("relative inline-flex size-12 items-center justify-center rounded-full bg-white text-ink shadow-[var(--shadow-card)]", focusRing)}
             >
               <Bell className="size-5" aria-hidden />
               <span
@@ -87,160 +70,220 @@ export default async function HomePage() {
       </header>
 
       <MascotBubble seed={profile.mascot} className="mt-5 mb-5">
-        {homePrompt(profile.seed.personality)}
+        {!hasHobbies
+          ? `Olá! Sou o ${profile.seed.name}. Escolhe um passatempo e começamos com uma lição curta.`
+          : allSolved
+            ? `Resolveste tudo o que está publicado. Estou mesmo orgulhoso de ti! 🎉`
+            : homePrompt(profile.seed.personality)}
       </MascotBubble>
 
-      <Card tint="sun" className="mb-4">
-        <h2 className="text-[19px] font-bold text-ink">
-          <span aria-hidden>✨</span> Não sabes por onde começar?
-        </h2>
-        <p className="mt-1.5 text-[16px] leading-snug text-ink-soft">
-          Experimenta uma pequena atividade de 5 a 10 minutos. Sem pressão.
-        </p>
-        <ButtonLink href="/comecar" variant="dark" size="md" className="mt-4">
-          Vamos começar
-        </ButtonLink>
-      </Card>
+      {next && <ContinueCard next={next} />}
 
-      {primary ? (
-        <NextExerciseCard exercise={primary} interest={interestOf(primary.interestSlug)} />
-      ) : (
+      {!hasHobbies && (
         <Card className="mb-4">
-          <Eyebrow className="mb-2">Próximo passo</Eyebrow>
+          <Eyebrow className="mb-2">Primeiro passo</Eyebrow>
           <h2 className="text-[19px] font-bold text-ink">
-            <span aria-hidden>🌱</span> {roadmapCount > 0 ? "Escolhe o que vem a seguir" : "Planta o teu primeiro percurso"}
+            <span aria-hidden>🌱</span> Escolhe um passatempo
           </h2>
           <p className="mt-1.5 text-[15px] leading-snug text-muted">
-            {roadmapCount > 0
-              ? "Não tens nenhum exercício em curso. Vê o teu percurso e escolhe o próximo passo ao teu ritmo."
-              : "Escolhe uma área que te dê curiosidade e nós preparamos um caminho passo a passo."}
+            Cada passatempo tem lições curtas com exercícios para resolveres aqui mesmo, sem programas externos.
           </p>
-          <ButtonLink
-            href={roadmapCount > 0 ? "/crescer?tab=percurso" : "/explorar"}
-            variant="secondary"
-            size="md"
-            className="mt-4"
-          >
-            {roadmapCount > 0 ? "Ver o meu percurso" : "Explorar interesses"}
+          <ButtonLink href="/explorar" size="md" className="mt-4">
+            Ver passatempos
           </ButtonLink>
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Link
-          href={primary ? `/mentor?exercicio=${primary.id}` : "/mentor"}
-          className={cn("block rounded-[var(--radius-card)] bg-lilac p-4 transition hover:brightness-[0.98]", focusRing)}
-        >
-          <div className="text-[15px] font-bold text-ink">
-            <span aria-hidden>💡</span> Dica de {seedName}
-          </div>
-          <p className="mt-1.5 line-clamp-5 text-[15px] leading-snug text-ink-soft">{tipFor(primary)}</p>
-        </Link>
-        <Link
-          href={community.href}
-          className={cn("block rounded-[var(--radius-card)] bg-sky p-4 transition hover:brightness-[0.98]", focusRing)}
-        >
-          <div className="text-[15px] font-bold text-ink">
-            <span aria-hidden>💬</span> Comunidade
-          </div>
-          <p className="mt-1.5 line-clamp-5 text-[15px] leading-snug text-ink-soft">{community.text}</p>
-        </Link>
-      </div>
+      {allSolved && (
+        <Card tint="sun" className="mb-4">
+          <h2 className="text-[19px] font-bold text-ink">
+            <span aria-hidden>🏁</span> Percurso completo
+          </h2>
+          <p className="mt-1.5 text-[15px] leading-snug text-ink-soft">
+            Resolveste todos os exercícios publicados nos teus passatempos. Quando a equipa publicar lições novas, aparecem aqui.
+          </p>
+          {suggestion ? (
+            <ButtonLink href={`/aprender/${suggestion.slug}`} variant="dark" size="md" className="mt-4">
+              Experimentar {suggestion.emoji} {suggestion.name}
+            </ButtonLink>
+          ) : (
+            <ButtonLink href="/crescer?tab=evolucao" variant="dark" size="md" className="mt-4">
+              Ver a minha evolução
+            </ButtonLink>
+          )}
+        </Card>
+      )}
 
-      {alsoInProgress.length > 0 && (
-        <section>
-          <SectionTitle>Também em curso</SectionTitle>
-          <ul className="space-y-2">
-            {alsoInProgress.map((ex) => {
-              const interest = interestOf(ex.interestSlug);
-              const label = ex.phase in PHASE_LABELS ? PHASE_LABELS[ex.phase as keyof typeof PHASE_LABELS] : "Em curso";
-              return (
-                <li key={ex.id}>
-                  <Link
-                    href={`/exercicios/${ex.id}`}
-                    className={cn(
-                      "flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[var(--shadow-card)] transition hover:bg-leaf-mist",
-                      focusRing,
-                    )}
-                  >
-                    <span aria-hidden className="text-2xl">
-                      {interest.emoji}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-semibold text-ink">{ex.title}</span>
-                      <span className="block text-[13px] text-muted">
-                        {interest.name} · {label}
-                      </span>
-                    </span>
-                    <span aria-hidden className="text-muted">
-                      →
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
+      {hasHobbies && !next && !allSolved && (
+        <Card className="mb-4">
+          <h2 className="text-[19px] font-bold text-ink">
+            <span aria-hidden>🌱</span> Lições a caminho
+          </h2>
+          <p className="mt-1.5 text-[15px] leading-snug text-muted">
+            Ainda não há exercícios publicados nos teus passatempos. Entretanto, podes juntar outro.
+          </p>
+          <ButtonLink href="/explorar" variant="secondary" size="md" className="mt-4">
+            Ver passatempos
+          </ButtonLink>
+        </Card>
+      )}
+
+      {hasHobbies && (
+        <section aria-labelledby="passatempos-titulo">
+          <SectionTitle
+            action={
+              <Link href="/explorar" className={cn("rounded-md text-[14px] font-semibold text-leaf hover:underline", focusRing)}>
+                + Adicionar
+              </Link>
+            }
+          >
+            <span id="passatempos-titulo">Os teus passatempos</span>
+          </SectionTitle>
+          <ul className="grid gap-3">
+            {paths.map((path) => (
+              <li key={path.hobby.slug}>
+                <HobbyProgressCard path={path} />
+              </li>
+            ))}
           </ul>
         </section>
       )}
 
-      {group && (
-        <section>
-          <SectionTitle>Crescer Juntos</SectionTitle>
-          <Link
-            href={`/grupo/${group.id}`}
-            className={cn("flex items-center gap-3 rounded-2xl bg-leaf-soft px-4 py-3 transition hover:bg-leaf-soft/70", focusRing)}
+      {milestones.length > 0 && (
+        <section aria-labelledby="conquistas-titulo">
+          <SectionTitle
+            action={
+              <Link href="/crescer?tab=percurso#conquistas" className={cn("rounded-md text-[14px] font-semibold text-leaf hover:underline", focusRing)}>
+                Ver todas
+              </Link>
+            }
           >
-            <span aria-hidden className="text-2xl">
-              👥
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-semibold text-ink">{group.name}</span>
-              <span className="block truncate text-[13px] text-ink-soft">
-                {group._count.members} {group._count.members === 1 ? "pessoa" : "pessoas"} · {group.goal}
-              </span>
-            </span>
-            <span aria-hidden className="text-leaf">
-              →
-            </span>
-          </Link>
+            <span id="conquistas-titulo">Conquistas recentes</span>
+          </SectionTitle>
+          <ul className="space-y-2">
+            {milestones.map((m) => (
+              <li key={m.id} className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[var(--shadow-card)]">
+                <span aria-hidden className="text-[24px] leading-none">
+                  {m.emoji}
+                </span>
+                <span className="min-w-0 flex-1 text-[15px] font-semibold text-ink">{m.title}</span>
+                <time dateTime={m.achievedAt.toISOString()} className="shrink-0 text-[13px] text-muted">
+                  {timeAgo(m.achievedAt)}
+                </time>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
+
+      {hasHobbies && <CommunityStrip community={community} />}
     </>
   );
 }
 
-function NextExerciseCard({ exercise, interest }: { exercise: OpenExercise; interest: { emoji: string; name: string } }) {
+function ContinueCard({ next }: { next: NextStep }) {
+  const { hobby, lesson, exercise, position, started, path } = next;
+  const lessonPercent = lesson.total ? Math.round((lesson.solved / lesson.total) * 100) : 0;
+  const verb = started || path.solved > 0 ? "Continuar" : "Começar";
   return (
-    <Link
-      href={`/exercicios/${exercise.id}`}
-      className={cn(
-        "mb-4 block rounded-[var(--radius-card)] bg-white p-5 shadow-[var(--shadow-card)] transition hover:shadow-md",
-        focusRing,
+    <section aria-labelledby="continuar-titulo" className="mb-4">
+      <Link
+        href={exerciseHref(next)}
+        className={cn(
+          "motion-press block rounded-[var(--radius-card)] bg-white p-5 shadow-[var(--shadow-card)] ring-2 ring-leaf/25 transition hover:shadow-md",
+          focusRing,
+        )}
+      >
+        <div className="flex items-center gap-3">
+          <HobbyIcon hobby={hobby} size="sm" />
+          <div className="min-w-0 flex-1">
+            <Eyebrow>{verb}</Eyebrow>
+            <p className="truncate text-[14px] font-semibold text-ink-soft">{hobby.name}</p>
+          </div>
+          <Badge tone="leaf">{path.percent}%</Badge>
+        </div>
+        <h2 id="continuar-titulo" className="mt-3 text-[20px] font-bold leading-snug text-ink">
+          {lesson.title}
+        </h2>
+        <p className="mt-1 text-[15px] leading-snug text-muted">
+          Exercício {position} de {lesson.total}: {exercise.title}
+        </p>
+        <ProgressBar value={lessonPercent} className="mt-3" />
+        <div className="mt-3 flex items-center justify-between gap-3 text-[13px] text-muted">
+          <span>
+            {EXERCISE_TYPE_LABELS[exercise.type]} · {plural(lesson.solved, "resolvido", "resolvidos")} nesta lição
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[15px] font-bold text-leaf">
+            {verb} <ArrowRight className="size-4" aria-hidden />
+          </span>
+        </div>
+      </Link>
+      <Link
+        href="/comecar"
+        className={cn("mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-1 text-[15px] font-semibold text-leaf hover:underline", focusRing)}
+      >
+        <Zap className="size-4" aria-hidden /> Só tenho 5 minutos: escolher um desafio rápido
+      </Link>
+    </section>
+  );
+}
+
+async function CommunityStrip({ community }: { community: Awaited<ReturnType<typeof getCommunityStrip>> }) {
+  const { posts, learners } = community;
+  if (posts.length === 0 && learners === 0) {
+    return (
+      <p className="mt-7 rounded-2xl bg-sky/60 px-4 py-3 text-[15px] leading-snug text-ink-soft">
+        <span aria-hidden>💬</span> A comunidade destes passatempos está a começar.{" "}
+        <Link href="/comunidade" className={cn("rounded font-semibold text-ink underline underline-offset-2", focusRing)}>
+          Faz a primeira pergunta ou partilha uma descoberta
+        </Link>
+        .
+      </p>
+    );
+  }
+  const hobbies = await Promise.all(posts.map((p) => (p.interestSlug ? getHobbyMeta(p.interestSlug) : null)));
+  return (
+    <section aria-labelledby="comunidade-titulo">
+      <SectionTitle
+        action={
+          <Link href="/comunidade" className={cn("rounded-md text-[14px] font-semibold text-leaf hover:underline", focusRing)}>
+            Ver comunidade
+          </Link>
+        }
+      >
+        <span id="comunidade-titulo">Na comunidade</span>
+      </SectionTitle>
+      {learners > 0 && (
+        <p className="mb-3 text-[15px] text-ink-soft">
+          <span aria-hidden>🌱</span>{" "}
+          {learners === 1 ? "Mais 1 pessoa já está a praticar" : `Mais ${learners} pessoas já estão a praticar`} os teus passatempos.
+        </p>
       )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <Eyebrow>Próximo exercício</Eyebrow>
-        {exercise.stage && <Badge tone="leaf">Etapa {exercise.stage.order + 1}</Badge>}
-      </div>
-      <h2 className="mt-2 text-[20px] font-bold leading-snug text-ink">{exercise.title}</h2>
-      <p className="mt-1 text-[15px] text-muted">
-        <span aria-hidden>{interest.emoji}</span> {interest.name} · ~{exercise.durationMin} min
-      </p>
-      <ProgressBar value={phaseProgress(exercise.phase)} className="mt-3" />
-      <p className="mt-2.5 text-[13px] text-muted">
-        {EXERCISE_STEPS.map((step, i) => {
-          const state = stepState(exercise.phase, step);
-          return (
-            <span key={step}>
-              {i > 0 && <span aria-hidden> · </span>}
-              <span className={cn(state === "current" && "font-semibold text-leaf", state === "done" && "text-ink-soft")}>
-                {PHASE_LABELS[step]}
-                {state === "done" && <span aria-label=" (feito)"> ✓</span>}
-              </span>
-            </span>
-          );
-        })}
-      </p>
-    </Link>
+      {posts.length > 0 && (
+        <ul className="space-y-2">
+          {posts.map((p, i) => {
+            const meta = isOneOf(POST_TYPES, p.type) ? POST_TYPE_META[p.type] : POST_TYPE_META.discussion;
+            const hobby = hobbies[i];
+            return (
+              <li key={p.id}>
+                <Link
+                  href={`/comunidade/${p.id}`}
+                  className={cn("flex items-start gap-3 rounded-2xl bg-white px-4 py-3 shadow-[var(--shadow-card)] transition hover:bg-leaf-mist", focusRing)}
+                >
+                  <Avatar name={p.author.name} color={p.author.avatarColor} size={36} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] text-muted">
+                      {firstName(p.author.name)} · <span aria-hidden>{meta.emoji}</span> {meta.label}
+                      {hobby ? ` · ${hobby.name}` : ""} · {timeAgo(p.createdAt)}
+                    </span>
+                    <span className="mt-0.5 block text-[15px] leading-snug text-ink">{excerpt(p.body) || "Ver publicação"}</span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

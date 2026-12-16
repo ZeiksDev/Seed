@@ -3,7 +3,8 @@ import type { Experience, Goal, SeedCharacter, SeedColor, SeedPersonality, Weekl
 
 // Rascunho do onboarding, guardado em localStorage para sobreviver a um refresh.
 
-export type InterestOption = { slug: string; name: string; emoji: string };
+/** Passatempo publicado que se pode escolher (vem da base de dados). */
+export type InterestOption = { slug: string; name: string; emoji: string; tint: string; tagline: string };
 
 export type SeedDraft = {
   name: string;
@@ -15,27 +16,13 @@ export type SeedDraft = {
 
 export type Draft = {
   step: 1 | 2 | 3;
-  /** Chaves por ordem de escolha: slug do catálogo ou "custom:<Nome>". */
+  /** Slugs dos passatempos publicados, por ordem de escolha (o primeiro é o principal). */
   picks: string[];
   experience: Record<string, Experience>;
   weeklyTime: WeeklyTime | null;
   goals: Goal[];
   seed: SeedDraft;
 };
-
-export const CUSTOM_KEY = "custom:";
-
-export function customKey(name: string) {
-  return `${CUSTOM_KEY}${name}`;
-}
-
-export function isCustomKey(key: string) {
-  return key.startsWith(CUSTOM_KEY);
-}
-
-export function customNameOf(key: string) {
-  return key.slice(CUSTOM_KEY.length);
-}
 
 export const DEFAULT_DRAFT: Draft = {
   step: 1,
@@ -57,11 +44,9 @@ export function loadDraft(userId: string, validSlugs: string[]): Draft {
     const raw = window.localStorage.getItem(storageKey(userId));
     if (!raw) return DEFAULT_DRAFT;
     const d = JSON.parse(raw) as Partial<Draft>;
+    // Só passatempos ainda publicados (um rascunho antigo pode referir algo que deixou de existir).
     const picks = Array.isArray(d.picks)
-      ? d.picks.filter(
-          (k): k is string =>
-            typeof k === "string" && (validSlugs.includes(k) || (isCustomKey(k) && customNameOf(k).trim().length >= 2)),
-        )
+      ? [...new Set(d.picks.filter((k): k is string => typeof k === "string" && validSlugs.includes(k)))]
       : [];
     const experience: Record<string, Experience> = {};
     for (const k of picks) {

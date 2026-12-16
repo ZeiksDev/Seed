@@ -78,17 +78,22 @@ export function PostCard({ post, variant = "feed", className }: { post: FeedPost
         <div className="mt-3 flex flex-wrap gap-2">
           {post.wantsCritique && <span className={cn(chipBase, "bg-leaf-soft text-leaf")}>Aceita críticas construtivas</span>}
           {post.exercise &&
-            (post.exercise.isMine ? (
-              <Link href={`/exercicios/${post.exercise.id}`} className={cn(chipBase, "relative z-10 bg-sun text-sun-ink hover:underline")}>
-                <span aria-hidden>🔗</span>
-                <span className="truncate">{post.exercise.title}</span>
+            (post.exercise.href ? (
+              <Link
+                href={post.exercise.href}
+                aria-label={`Exercício resolvido: ${post.exercise.title} (${post.exercise.hobbyName}). Abrir o percurso.`}
+                className={cn(chipBase, "relative z-10 bg-sun text-sun-ink hover:underline")}
+              >
+                <span aria-hidden>✅</span>
+                <span className="truncate">
+                  {post.exercise.title} · {post.exercise.hobbyName}
+                </span>
               </Link>
             ) : (
               <span className={cn(chipBase, "bg-sun text-sun-ink")}>
-                <span aria-hidden>🔗</span>
+                <span aria-hidden>✅</span>
                 <span className="truncate">
-                  {post.exercise.title}
-                  {post.exercise.stageNumber ? ` · Etapa ${post.exercise.stageNumber}` : ""}
+                  {post.exercise.title} · {post.exercise.hobbyName}
                 </span>
               </span>
             ))}

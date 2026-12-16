@@ -53,10 +53,10 @@ export default function TermsPage() {
           ),
         },
         {
-          title: "O mentor",
+          title: "O assistente (IA)",
           body: (
             <p>
-              O mentor da Seed usa inteligência artificial para te orientar com perguntas e pistas. Pode enganar-se: usa o teu
+              O assistente da Seed usa inteligência artificial (um modelo de linguagem de um fornecedor externo) para te dar pistas, explicar erros e sugerir o próximo passo. Só responde quando lhe pedes. Pode enganar-se: usa o teu
               próprio critério e não partilhes dados pessoais sensíveis nas conversas.
             </p>
           ),

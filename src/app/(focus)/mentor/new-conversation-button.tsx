@@ -9,7 +9,7 @@ export function NewConversationButton() {
   return (
     <button type="submit" disabled={pending} aria-busy={pending} className={buttonClass("primary", "lg")}>
       <Plus className="size-5" aria-hidden />
-      {pending ? "A abrir…" : "Nova conversa"}
+      {pending ? "A abrir…" : "Nova pergunta"}
     </button>
   );
 }

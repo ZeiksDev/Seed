@@ -1,19 +1,37 @@
 import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui";
-import { FallbackScreen } from "@/components/fallback-screen";
+import { StatusScreen } from "@/components/shell/status-screen";
+import { getCurrentUser } from "@/lib/auth";
 
-export const metadata: Metadata = { title: "Página não encontrada" };
+export const metadata: Metadata = { title: "Página não encontrada", robots: { index: false } };
 
-export default function NotFound() {
+export default async function NotFound() {
+  const user = await getCurrentUser();
   return (
-    <div className="min-h-dvh bg-cream">
-      <FallbackScreen
-        title="Não encontrámos esta página"
-        mood="sleepy"
-        actions={<ButtonLink href="/inicio">Voltar ao início</ButtonLink>}
-      >
-        Pode ter sido apagada, ser só tua, ou o link não estar completo. Não faz mal — voltamos ao teu início?
-      </FallbackScreen>
-    </div>
+    <StatusScreen
+      eyebrow="Erro 404"
+      title="Não encontrámos esta página"
+      mood="sleepy"
+      fullScreen
+      actions={
+        user ? (
+          <>
+            <ButtonLink href="/inicio">Voltar ao início</ButtonLink>
+            <ButtonLink href="/explorar" variant="secondary">
+              Explorar passatempos
+            </ButtonLink>
+          </>
+        ) : (
+          <>
+            <ButtonLink href="/">Ir para a página inicial</ButtonLink>
+            <ButtonLink href="/entrar" variant="secondary">
+              Entrar
+            </ButtonLink>
+          </>
+        )
+      }
+    >
+      Pode ter sido apagada, ser privada ou o link não estar completo. Não faz mal — escolhe por onde continuar.
+    </StatusScreen>
   );
 }

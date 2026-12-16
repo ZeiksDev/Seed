@@ -16,7 +16,7 @@
   },
   "secrets": {
     "ANTHROPIC_API_KEY": {
-      "description": "Chave da API da Anthropic para o mentor IA (opcional: sem ela, o mentor usa as pistas offline)."
+      "description": "Chave da API da Anthropic para o assistente IA (opcional: sem ela, o assistente fica indisponível e ficam só as pistas do conteúdo)."
     },
     "ADMIN_EMAIL": {
       "description": "Opcional: email do primeiro administrador. Com ADMIN_PASSWORD, a conta é criada (ou promovida) ao preparar o Codespace."

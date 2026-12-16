@@ -6,17 +6,17 @@ import { calendarParts } from "./format";
 type Lines = Record<SeedPersonality, string[]>;
 
 const HOME_PROMPTS: Lines = {
-  curious: ["O que gostarias de criar hoje?", "Que tal descobrirmos algo novo hoje?", "Tenho curiosidade: o que te apetece experimentar?"],
-  fun: ["O que vamos inventar hoje? 😄", "Bora criar alguma coisa gira?", "Hoje cheira-me a ideia nova!"],
-  calm: ["O que gostarias de criar hoje?", "Sem pressa. O que te apetece fazer?", "Um passo pequeno já conta."],
-  energetic: ["Vamos a isso! O que criamos hoje?", "Energia no máximo! Por onde começamos?", "Hoje é um bom dia para fazer acontecer!"],
+  curious: ["Que tal descobrirmos algo novo hoje?", "Tenho curiosidade: qual será o próximo exercício?", "Uma lição curta e já ficas a saber mais."],
+  fun: ["Bora resolver um desafio? 😄", "Hoje cheira-me a exercício acertado!", "Um exercício rapidinho e vamos dançar."],
+  calm: ["Sem pressa. Um exercício de cada vez.", "Um passo pequeno já conta.", "Respira. O próximo desafio espera por ti."],
+  energetic: ["Vamos a isso! Próximo desafio!", "Energia no máximo! Por onde começamos?", "Hoje é um bom dia para acabar uma lição!"],
 };
 
 const ONBOARDING_INTEREST: Lines = {
-  curious: ["Ótimas escolhas! Não há respostas erradas — só sementes para plantar."],
-  fun: ["Ótimas escolhas! Não há respostas erradas — só sementes para plantar."],
-  calm: ["Ótimas escolhas! Não há respostas erradas — só sementes para plantar."],
-  energetic: ["Ótimas escolhas! Não há respostas erradas — só sementes para plantar."],
+  curious: ["Ótimas escolhas! Cada passatempo tem lições curtas com exercícios para resolveres aqui mesmo."],
+  fun: ["Boa! Vamos aprender com desafios curtos — nada de trabalhos de casa. 😄"],
+  calm: ["Ótimas escolhas. Lições curtas, ao teu ritmo, sem sair da app."],
+  energetic: ["Isso! Lições curtas, desafios rápidos e muito para descobrir!"],
 };
 
 const CELEBRATE: Lines = {
@@ -27,10 +27,10 @@ const CELEBRATE: Lines = {
 };
 
 const RETURN: Lines = {
-  curious: ["Olá! Já passou algum tempo. Os teus projetos continuam aqui. Queres continuar de onde paraste?"],
+  curious: ["Olá! Já passou algum tempo. O teu progresso ficou guardado. Queres continuar de onde paraste?"],
   fun: ["Olha quem voltou! 🎉 Guardei tudo direitinho. Continuamos?"],
-  calm: ["Olá! Já passou algum tempo. Os teus projetos continuam aqui, ao teu ritmo."],
-  energetic: ["Voltaste! Que bom! Os teus projetos estão à tua espera!"],
+  calm: ["Olá! Já passou algum tempo. O teu percurso continua aqui, ao teu ritmo."],
+  energetic: ["Voltaste! Que bom! O próximo exercício está à tua espera!"],
 };
 
 function pick(list: string[], seed = 0) {
@@ -64,14 +64,14 @@ export function returnLine(p: string) {
   return pick(RETURN[personality(p)]);
 }
 
-/** Frase que recorda o percurso: "Lembras-te de quando…". */
-export function memoryLine(input: { monthsCreating: number; firstProjectTitle?: string | null; exercisesDone: number }) {
-  if (input.firstProjectTitle && input.monthsCreating >= 1) {
-    return `Lembras-te de quando começaste "${input.firstProjectTitle}"? Olha para ti agora!`;
+/** Frase que recorda o percurso real da pessoa: "Lembras-te de quando…". */
+export function memoryLine(input: { exercisesSolved: number; lessonsDone: number; firstLessonTitle?: string | null }) {
+  if (input.lessonsDone >= 1 && input.firstLessonTitle) {
+    return `Lembras-te da lição "${input.firstLessonTitle}"? Hoje já tens ${input.exercisesSolved} ${input.exercisesSolved === 1 ? "exercício resolvido" : "exercícios resolvidos"}.`;
   }
-  if (input.exercisesDone >= 3) {
-    return `Já fizeste ${input.exercisesDone} exercícios. Lembras-te de quando nem sabias por onde começar?`;
+  if (input.exercisesSolved >= 3) {
+    return `Já resolveste ${input.exercisesSolved} exercícios. Lembras-te de quando nem sabias por onde começar?`;
   }
-  if (input.exercisesDone >= 1) return "Já deste os primeiros passos. Cada pequeno passo conta!";
-  return "Estou contente por estarmos juntos nesta jornada. 🌱";
+  if (input.exercisesSolved >= 1) return "Já deste os primeiros passos. Cada exercício conta!";
+  return "Estou contente por estarmos juntos nesta jornada. Quando quiseres, o primeiro exercício espera por ti. 🌱";
 }

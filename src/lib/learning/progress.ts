@@ -5,6 +5,7 @@ import { gradeExercise, parseAnswer, type GradeResult } from "@/lib/exercises/gr
 import { isExerciseType } from "@/lib/exercises/schema";
 import { getHobbyPath, PUBLISHED } from "./catalog";
 import { awardMilestone, refreshMilestones } from "@/lib/services/milestones";
+import { syncUserChallenges } from "@/lib/services/challenges";
 
 // Submissão de respostas: corrige no servidor, guarda a tentativa e o progresso real,
 // conclui a lição quando todos os exercícios publicados estão resolvidos.
@@ -110,6 +111,9 @@ export async function submitAnswer(userId: string, exerciseId: string, rawAnswer
     const after = await db.milestone.findMany({ where: { userId }, select: { key: true, title: true, emoji: true } });
     for (const m of after) if (!before.has(m.key) && !newMilestones.some((n) => n.key === m.key)) newMilestones.push(m);
   }
+
+  // Desafios coletivos: conclusão e notificação no momento em que o objetivo é atingido.
+  if (firstSolve || lessonCompleted) await syncUserChallenges(userId);
 
   const nextExerciseId = lessonAfter?.exercises.find((e) => !e.solved && e.id !== exerciseId)?.id ?? null;
   return { ...result, attempts: progress.attempts, firstSolve, lessonCompleted, nextExerciseId, nextLessonId, newMilestones };

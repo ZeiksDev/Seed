@@ -1,7 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { getInterest } from "../content";
+import { getHobbyMeta } from "../learning/catalog";
 import { monthsBetween } from "../format";
 import { notify } from "./notifications";
 
@@ -120,12 +120,38 @@ type Candidate = {
   name: string;
   avatarColor: string;
   shared: number;
-  interest: { slug: string; customName: string | null; since: Date } | null;
+  interestSlug: string | null;
 };
 
 /**
- * Criadores para seguir: pessoas com interesses em comum (excluindo quem já se segue).
- * Se houver poucas, completa com quem partilhou algo recentemente.
+ * Atividade real que torna alguém sugerível: pelo menos um exercício resolvido, uma publicação
+ * ou uma resposta na comunidade. Contas sem atividade nunca aparecem como sugestão.
+ */
+export const realActivityWhere = {
+  onboardedAt: { not: null },
+  OR: [{ exerciseProgress: { some: { solvedAt: { not: null } } } }, { posts: { some: {} } }, { comments: { some: {} } }],
+} satisfies Prisma.UserWhereInput;
+
+/** Exercícios resolvidos (reais) por pessoa. */
+export async function solvedCounts(userIds: string[]) {
+  const out = new Map<string, number>();
+  if (userIds.length === 0) return out;
+  const rows = await db.exerciseProgress.groupBy({
+    by: ["userId"],
+    where: { userId: { in: userIds }, solvedAt: { not: null } },
+    _count: { _all: true },
+  });
+  for (const r of rows) out.set(r.userId, r._count._all);
+  return out;
+}
+
+export function solvedLabel(n: number) {
+  return `${n} ${n === 1 ? "exercício resolvido" : "exercícios resolvidos"}`;
+}
+
+/**
+ * Criadores para seguir: pessoas reais com atividade real, primeiro as que partilham passatempos
+ * (excluindo quem já se segue). Se houver poucas, completa com quem participou recentemente.
  */
 export async function getFollowSuggestions(viewerId: string, limit = 4): Promise<FollowSuggestion[]> {
   const [mine, followed] = await Promise.all([
@@ -138,76 +164,58 @@ export async function getFollowSuggestions(viewerId: string, limit = 4): Promise
   const candidates = new Map<string, Candidate>();
   if (slugs.length > 0) {
     const rows = await db.userInterest.findMany({
-      where: { interestSlug: { in: slugs }, userId: { notIn: exclude }, user: { onboardedAt: { not: null } } },
+      where: { interestSlug: { in: slugs }, userId: { notIn: exclude }, user: realActivityWhere },
       orderBy: { createdAt: "asc" },
       take: 200,
-      select: {
-        interestSlug: true,
-        customName: true,
-        createdAt: true,
-        user: { select: { id: true, name: true, avatarColor: true } },
-      },
+      select: { interestSlug: true, user: { select: { id: true, name: true, avatarColor: true } } },
     });
     for (const r of rows) {
       const c = candidates.get(r.user.id);
-      if (c) {
-        c.shared += 1;
-      } else {
-        candidates.set(r.user.id, {
-          ...r.user,
-          shared: 1,
-          interest: { slug: r.interestSlug, customName: r.customName, since: r.createdAt },
-        });
-      }
+      if (c) c.shared += 1;
+      else candidates.set(r.user.id, { ...r.user, shared: 1, interestSlug: r.interestSlug });
     }
   }
 
   if (candidates.size < limit) {
-    const recent = await db.post.findMany({
-      where: { authorId: { notIn: [...exclude, ...candidates.keys()] }, author: { onboardedAt: { not: null } } },
-      orderBy: { createdAt: "desc" },
-      take: 40,
+    const recent = await db.user.findMany({
+      where: { id: { notIn: [...exclude, ...candidates.keys()] }, ...realActivityWhere },
+      orderBy: [{ lastSeenAt: "desc" }, { id: "asc" }],
+      take: limit * 3,
       select: {
-        author: {
-          select: {
-            id: true,
-            name: true,
-            avatarColor: true,
-            interests: { orderBy: { createdAt: "asc" }, take: 1, select: { interestSlug: true, customName: true, createdAt: true } },
-          },
-        },
+        id: true,
+        name: true,
+        avatarColor: true,
+        interests: { orderBy: { createdAt: "asc" }, take: 1, select: { interestSlug: true } },
       },
     });
-    for (const { author } of recent) {
-      if (candidates.size >= limit * 3) break;
-      if (candidates.has(author.id)) continue;
-      const first = author.interests[0];
-      candidates.set(author.id, {
-        id: author.id,
-        name: author.name,
-        avatarColor: author.avatarColor,
-        shared: 0,
-        interest: first ? { slug: first.interestSlug, customName: first.customName, since: first.createdAt } : null,
-      });
+    for (const u of recent) {
+      candidates.set(u.id, { id: u.id, name: u.name, avatarColor: u.avatarColor, shared: 0, interestSlug: u.interests[0]?.interestSlug ?? null });
     }
   }
 
   const list = [...candidates.values()];
-  const helped = await helpedCounts(list.map((c) => c.id));
+  const ids = list.map((c) => c.id);
+  const [helped, solved] = await Promise.all([helpedCounts(ids), solvedCounts(ids)]);
   list.sort(
     (a, b) =>
       b.shared - a.shared ||
       (helped.get(b.id) ?? 0) - (helped.get(a.id) ?? 0) ||
-      (a.interest?.since.getTime() ?? Infinity) - (b.interest?.since.getTime() ?? Infinity),
+      (solved.get(b.id) ?? 0) - (solved.get(a.id) ?? 0),
   );
 
-  return list.slice(0, limit).map((c) => {
-    const n = helped.get(c.id) ?? 0;
-    const parts: string[] = [];
-    if (c.interest) parts.push(getInterest(c.interest.slug, c.interest.customName).name);
-    if (n >= HELPED_HIGHLIGHT) parts.push(helpedLabel(n));
-    else if (c.interest) parts.push(evolutionLabel(c.interest.since));
-    else if (n > 0) parts.push(helpedLabel(n));
-    return { id: c.id, name: c.name, avatarColor: c.avatarColor, subtitle: parts.join(" · ") || "Criador/a na Seed" };
-  });
+  return Promise.all(
+    list.slice(0, limit).map(async (c) => {
+      const n = helped.get(c.id) ?? 0;
+      const s = solved.get(c.id) ?? 0;
+      const parts: string[] = [];
+      if (c.interestSlug) {
+        const hobby = await getHobbyMeta(c.interestSlug);
+        if (hobby.id) parts.push(hobby.name);
+      }
+      if (n >= HELPED_HIGHLIGHT) parts.push(helpedLabel(n));
+      else if (s > 0) parts.push(solvedLabel(s));
+      else if (n > 0) parts.push(helpedLabel(n));
+      return { id: c.id, name: c.name, avatarColor: c.avatarColor, subtitle: parts.join(" · ") };
+    }),
+  );
 }

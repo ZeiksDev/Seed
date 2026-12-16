@@ -3,18 +3,20 @@ import { cn } from "@/lib/cn";
 import { formatMonthShort, formatMonthYear } from "@/lib/format";
 import { uploadUrl } from "@/lib/uploads";
 import type { Creation, TimelineEvent } from "@/lib/services/growth";
+import { focusRing } from "./hobby";
 
-export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf";
+export { focusRing };
 
 // ---------- Estatísticas ----------
 
-export function StatTiles({ months, projects, techniques }: { months: number; projects: number; techniques: number }) {
+/** Três números reais: tempo na Seed, lições concluídas e exercícios resolvidos. */
+export function StatTiles({ months, lessons, solved }: { months: number; lessons: number; solved: number }) {
   const tiles = [
     months === 0
-      ? { value: "1.º mês", label: "a criar" }
-      : { value: `${months} ${months === 1 ? "mês" : "meses"}`, label: "a criar" },
-    { value: String(projects), label: projects === 1 ? "projeto" : "projetos" },
-    { value: String(techniques), label: techniques === 1 ? "técnica nova" : "técnicas novas" },
+      ? { value: "1.º mês", label: "a aprender" }
+      : { value: `${months} ${months === 1 ? "mês" : "meses"}`, label: "a aprender" },
+    { value: String(lessons), label: lessons === 1 ? "lição concluída" : "lições concluídas" },
+    { value: String(solved), label: solved === 1 ? "exercício resolvido" : "exercícios resolvidos" },
   ];
   return (
     <ul className="grid grid-cols-3 gap-2.5">
@@ -61,23 +63,8 @@ export function Timeline({ events }: { events: TimelineEvent[] }) {
 
 // ---------- Criações (primeira vs mais recente) ----------
 
-type Noun = { first: string; latest: string };
-const NOUNS: Record<string, Noun> = {
-  "digital-art": { first: "O primeiro desenho", latest: "O mais recente" },
-  photography: { first: "A primeira fotografia", latest: "A mais recente" },
-  "3d-modelling": { first: "O primeiro modelo", latest: "O mais recente" },
-  "video-editing": { first: "O primeiro vídeo", latest: "O mais recente" },
-  "music-production": { first: "A primeira música", latest: "A mais recente" },
-  programming: { first: "O primeiro programa", latest: "O mais recente" },
-  "game-development": { first: "O primeiro jogo", latest: "O mais recente" },
-  woodworking: { first: "A primeira peça", latest: "A mais recente" },
-  writing: { first: "O primeiro texto", latest: "O mais recente" },
-};
-const DEFAULT_NOUN: Noun = { first: "A primeira criação", latest: "A mais recente" };
-
-export function creationCaptions(interestSlug: string | null | undefined): Noun {
-  return (interestSlug && NOUNS[interestSlug]) || DEFAULT_NOUN;
-}
+/** Legendas das criações (do diário de projetos ou da comunidade). */
+export const CREATION_CAPTIONS = { first: "A primeira criação", latest: "A mais recente" } as const;
 
 export function CreationTile({
   creation,

@@ -1,12 +1,13 @@
 "use client";
 
-import { ErrorFallback } from "@/components/error-fallback";
+import { ErrorScreen } from "@/components/shell/error-screen";
 
+// Erros fora das 5 secções (ecrãs de foco, entrada, onboarding…): ecrã inteiro, dentro do layout raiz.
 export default function RootError({ error, retry }: { error: unknown; retry: () => void }) {
   return (
-    <div className="min-h-dvh bg-cream">
+    <>
       <title>Algo correu mal · Seed</title>
-      <ErrorFallback error={error} retry={retry} />
-    </div>
+      <ErrorScreen error={error} retry={retry} fullScreen />
+    </>
   );
 }

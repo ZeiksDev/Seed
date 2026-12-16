@@ -23,7 +23,8 @@ function linkFor(n: { type: string; postId: string | null; actorId: string | nul
   if (n.postId) return `/comunidade/${n.postId}`;
   if (n.type === "follow" && n.actorId) return `/perfil/${n.actorId}`;
   if (n.type === "milestone") return "/crescer/evolucao";
-  if (n.type === "group") return "/comunidade?tipo=grupo";
+  if (n.type === "group") return "/grupo";
+  if (n.type === "challenge") return "/explorar";
   return null;
 }
 
@@ -46,7 +47,7 @@ export default async function NotificationsPage() {
         <p className="mt-2 text-[16px] leading-snug text-muted">
           {unread > 0
             ? `${unread} ${unread === 1 ? "novidade" : "novidades"} desde a última vez.`
-            : "Respostas, reconhecimento e novidades do teu grupo aparecem aqui."}
+            : "Respostas, reações, conquistas e novidades do teu grupo e dos teus desafios aparecem aqui."}
         </p>
       </div>
 
@@ -54,7 +55,7 @@ export default async function NotificationsPage() {
 
       {notifications.length === 0 ? (
         <EmptyState emoji="🔔" title="Tudo calmo por aqui">
-          Quando alguém responder, reconhecer o teu trabalho ou partilhar no teu grupo, vais saber aqui.
+          Quando alguém responder ou reagir ao que partilhaste, quando ganhares uma conquista ou concluíres um desafio, vais saber aqui.
         </EmptyState>
       ) : (
         <ul className="space-y-2">

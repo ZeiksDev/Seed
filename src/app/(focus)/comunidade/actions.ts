@@ -10,12 +10,14 @@ import { firstName } from "@/lib/format";
 import { notify } from "@/lib/services/notifications";
 import { refreshMilestones } from "@/lib/services/milestones";
 import { isChallengeActive } from "@/lib/services/challenges";
+import { listPublishedHobbies } from "@/lib/learning/catalog";
 import {
   COMMENT_BODY_MAX,
   POST_BODY_MAX,
   POST_MAX_ATTACHMENTS,
   POST_TYPE_META,
   REACTION_META,
+  findSolvedExercise,
   reactionsFor,
   safeReturnPath,
 } from "@/lib/services/community";
@@ -40,6 +42,7 @@ const createPostSchema = z.object({
   type: z.enum(POST_TYPES, { message: "Escolhe o tipo de publicação." }),
   body: z.string().trim().max(POST_BODY_MAX, `O texto pode ter no máximo ${POST_BODY_MAX} caracteres.`),
   interestSlug: z.string().trim().max(80).optional().transform((v) => (v ? v : null)),
+  // Anexos opcionais (imagem, áudio, PDF…): servem para ilustrar, nunca como prova de trabalho.
   uploadIds: z.array(z.string().min(1).max(64)).max(POST_MAX_ATTACHMENTS, `Podes juntar até ${POST_MAX_ATTACHMENTS} ficheiros.`),
   exerciseId: optionalId,
   projectId: optionalId,
@@ -77,35 +80,33 @@ export async function createPost(_prev: FormState, formData: FormData): Promise<
     if (owned !== data.uploadIds.length) return { error: "Um dos ficheiros já não está disponível. Volta a adicioná-lo." };
   }
 
-  const [exercise, project, foundChallenge, interests] = await Promise.all([
-    data.exerciseId ? db.exercise.findFirst({ where: { id: data.exerciseId, userId: user.id } }) : null,
+  const [exercise, project, foundChallenge, hobbies] = await Promise.all([
+    // Só exercícios publicados que a própria pessoa já resolveu na app.
+    data.exerciseId ? findSolvedExercise(user.id, data.exerciseId) : null,
     data.projectId ? db.project.findFirst({ where: { id: data.projectId, userId: user.id } }) : null,
     data.challengeSlug ? db.challenge.findUnique({ where: { slug: data.challengeSlug } }) : null,
-    db.userInterest.findMany({ where: { userId: user.id }, select: { interestSlug: true } }),
+    listPublishedHobbies(),
   ]);
-  if (data.exerciseId && !exercise) return { error: "Não encontrámos esse exercício no teu percurso." };
+  if (data.exerciseId && !exercise) return { error: "Só podes ligar exercícios que já resolveste." };
   if (data.projectId && !project) return { error: "Não encontrámos esse projeto." };
   if (data.challengeSlug && !foundChallenge) return { error: "Esse desafio já não existe." };
-  // Mesma regra que joinChallenge: depois do fim já não há entregas nem novas participações.
-  // A publicação segue na mesma, apenas sem ligação ao desafio (ex.: formulário aberto depois do fim).
+  // Depois do fim do desafio a publicação segue na mesma, apenas sem ligação ao desafio.
   const challenge = foundChallenge && isChallengeActive(foundChallenge) ? foundChallenge : null;
 
-  const allowedInterests = new Set<string>(interests.map((i) => i.interestSlug));
-  if (exercise) allowedInterests.add(exercise.interestSlug);
-  if (project) allowedInterests.add(project.interestSlug);
-  if (foundChallenge?.interestSlug) allowedInterests.add(foundChallenge.interestSlug);
-  if (data.interestSlug && !allowedInterests.has(data.interestSlug)) {
-    return { error: "Escolhe um dos teus interesses." };
+  // O passatempo de uma publicação ligada a um exercício é sempre o do exercício.
+  const interestSlug = exercise?.hobbySlug ?? data.interestSlug;
+  if (interestSlug && !hobbies.some((h) => h.slug === interestSlug)) {
+    return { error: "Escolhe um dos passatempos da lista." };
   }
 
   let groupId: string | null = null;
   if (data.shareWithGroup) {
-    if (!data.interestSlug) return { error: "Escolhe um interesse para partilhar com o teu grupo." };
+    if (!interestSlug) return { error: "Escolhe um passatempo para partilhar com o teu grupo." };
     const membership = await db.groupMember.findFirst({
-      where: { userId: user.id, group: { interestSlug: data.interestSlug } },
+      where: { userId: user.id, group: { interestSlug } },
       orderBy: { joinedAt: "desc" },
     });
-    if (!membership) return { error: "Ainda não tens um grupo Crescer Juntos neste interesse." };
+    if (!membership) return { error: "Ainda não tens um grupo Crescer Juntos neste passatempo." };
     groupId = membership.groupId;
   }
 
@@ -114,7 +115,7 @@ export async function createPost(_prev: FormState, formData: FormData): Promise<
       authorId: user.id,
       type: data.type,
       body: data.body,
-      interestSlug: data.interestSlug,
+      interestSlug,
       exerciseId: exercise?.id ?? null,
       projectId: project?.id ?? null,
       challengeId: challenge?.id ?? null,
@@ -123,29 +124,6 @@ export async function createPost(_prev: FormState, formData: FormData): Promise<
       attachments: { create: data.uploadIds.map((uploadId) => ({ uploadId })) },
     },
   });
-
-  // O exercício avança de "Partilhar" para "Refletir"
-  if (exercise && exercise.phase === "share") {
-    await db.exercise.update({ where: { id: exercise.id }, data: { phase: "reflect" } });
-  }
-
-  // Participação no desafio (concluído quando se mostra o resultado)
-  if (challenge) {
-    const key = { challengeId_userId: { challengeId: challenge.id, userId: user.id } };
-    const complete = data.type === "showcase";
-    await db.challengeParticipant.upsert({
-      where: key,
-      create: { challengeId: challenge.id, userId: user.id, completedAt: complete ? new Date() : null },
-      update: {},
-    });
-    if (complete) {
-      // Só marca a primeira entrega (não substitui uma data já existente)
-      await db.challengeParticipant.updateMany({
-        where: { challengeId: challenge.id, userId: user.id, completedAt: null },
-        data: { completedAt: new Date() },
-      });
-    }
-  }
 
   if (groupId) {
     const members = await db.groupMember.findMany({ where: { groupId, userId: { not: user.id } }, select: { userId: true } });
@@ -292,25 +270,9 @@ export async function deletePost(postId: string): Promise<void> {
   const user = await requireOnboardedUser();
   const id = idSchema.safeParse(postId);
   if (!id.success) return;
-  const post = await db.post.findUnique({
-    where: { id: id.data },
-    select: { id: true, authorId: true, type: true, challengeId: true },
-  });
+  const post = await db.post.findUnique({ where: { id: id.data }, select: { id: true, authorId: true } });
   if (!post || post.authorId !== user.id) return;
   await db.post.delete({ where: { id: post.id } });
-
-  // Se era a única entrega (Montra) num desafio, a participação volta a "inscrito, ainda sem entrega"
-  if (post.challengeId && post.type === "showcase") {
-    const remaining = await db.post.count({
-      where: { authorId: user.id, challengeId: post.challengeId, type: "showcase" },
-    });
-    if (remaining === 0) {
-      await db.challengeParticipant.updateMany({
-        where: { challengeId: post.challengeId, userId: user.id },
-        data: { completedAt: null },
-      });
-    }
-  }
   revalidateCommunity();
   redirect("/comunidade");
 }

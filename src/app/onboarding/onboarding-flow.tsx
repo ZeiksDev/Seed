@@ -6,10 +6,8 @@ import { Button, ButtonLink, ProgressBar } from "@/components/ui";
 import { MascotBubble } from "@/components/mascot-bubble";
 import type { MascotProps } from "@/components/mascot";
 import { onboardingInterestLine } from "@/lib/seed-voice";
-import { slugifyCustomInterest } from "@/lib/content/custom-slug";
 import { completeOnboarding, signOutFromOnboarding, type OnboardingInput, type OnboardingResult } from "./actions";
-import { clearDraft, customKey, customNameOf, isCustomKey, loadDraft, saveDraft, type Draft, type InterestOption } from "./draft";
-import { CUSTOM_INTEREST_MAX, CUSTOM_INTEREST_MIN, MAX_CUSTOM_INTERESTS } from "./options";
+import { clearDraft, loadDraft, saveDraft, type Draft, type InterestOption } from "./draft";
 import { StepInterests } from "./step-interests";
 import { StepAbout } from "./step-about";
 import { StepSeed } from "./step-seed";
@@ -42,7 +40,7 @@ export function OnboardingFlow({ userId, interests }: { userId: string; interest
     window.scrollTo({ top: 0 });
   }
 
-  // ---------- Passo 1: interesses ----------
+  // ---------- Passo 1: passatempos ----------
   function toggleInterest(key: string) {
     setDraft((d) => {
       if (d.picks.includes(key)) {
@@ -54,34 +52,12 @@ export function OnboardingFlow({ userId, interests }: { userId: string; interest
     });
   }
 
-  function addCustom(rawName: string): string | null {
-    const name = rawName.replace(/\s+/g, " ").trim();
-    if (name.length < CUSTOM_INTEREST_MIN) return "Escreve um nome um pouco maior.";
-    if (name.length > CUSTOM_INTEREST_MAX) return `Usa no máximo ${CUSTOM_INTEREST_MAX} caracteres.`;
-    // Compara como o servidor (sem acentos, maiúsculas nem pontuação): "Cerâmica" e "Ceramica!" são o mesmo.
-    const slug = slugifyCustomInterest(name);
-    const catalog = interests.find((i) => slugifyCustomInterest(i.name) === slug);
-    if (catalog) {
-      if (!draft.picks.includes(catalog.slug)) toggleInterest(catalog.slug);
-      return null;
-    }
-    const customs = draft.picks.filter(isCustomKey);
-    if (customs.some((k) => slugifyCustomInterest(customNameOf(k)) === slug)) return "Já acrescentaste esse interesse.";
-    if (customs.length >= MAX_CUSTOM_INTERESTS) return `Podes acrescentar até ${MAX_CUSTOM_INTERESTS} interesses teus.`;
-    update({ picks: [...draft.picks, customKey(name)] });
-    return null;
-  }
-
   // ---------- Passo 4: submeter ----------
   function submit() {
     const weeklyTime = draft.weeklyTime;
     if (!weeklyTime || !draft.picks.every((k) => draft.experience[k])) return;
     const payload: OnboardingInput = {
-      interests: draft.picks.map((key) =>
-        isCustomKey(key)
-          ? { kind: "custom" as const, name: customNameOf(key), experience: draft.experience[key] }
-          : { kind: "catalog" as const, slug: key, experience: draft.experience[key] },
-      ),
+      interests: draft.picks.map((slug) => ({ slug, experience: draft.experience[slug] })),
       weeklyTime,
       goals: draft.goals,
       seed: {
@@ -151,13 +127,7 @@ export function OnboardingFlow({ userId, interests }: { userId: string; interest
 
       <div key={step} className="flex-1 pt-3 animate-pop">
         {step === 1 && (
-          <StepInterests
-            interests={interests}
-            picks={draft.picks}
-            onToggle={toggleInterest}
-            onAddCustom={addCustom}
-            onRemoveCustom={toggleInterest}
-          />
+          <StepInterests interests={interests} picks={draft.picks} onToggle={toggleInterest} />
         )}
         {step === 2 && (
           <StepAbout

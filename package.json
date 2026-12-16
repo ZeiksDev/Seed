@@ -17,6 +17,7 @@
     "db:reset": "prisma migrate reset --force",
     "postinstall": "prisma generate",
     "test": "tsx --test tests/unit/*.test.ts",
+    "test:e2e": "node --test tests/e2e/*.test.mjs",
     "admin:create": "tsx --conditions=react-server scripts/create-admin.ts",
     "db:sync-content": "SEED_SYNC=1 prisma db seed",
     "content:validate": "tsx scripts/validate-content.ts"

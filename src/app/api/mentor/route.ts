@@ -4,198 +4,197 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
-import { getSeedProfile } from "@/lib/services/seed";
-import { MENTOR_FIRST_CHUNK_MS, describeAIError, isAIEnabled } from "@/lib/ai/client";
+import { classifyAIError, describeAIError, isAIEnabled } from "@/lib/ai/client";
 import {
-  buildMentorContext,
   buildMessages,
+  buildSystem,
   buildTurnInstruction,
-  planHint,
-  streamMentorReply,
-  type HistoryMessage,
-  type MentorStreamEnd,
+  exerciseContextBlock,
+  freeContextBlock,
+  streamAssistantReply,
+  type AssistantChunk,
+  type AssistantEnd,
+  type TurnInput,
 } from "@/lib/ai/mentor";
-import { offlineMentorReply } from "@/lib/ai/offline";
 import {
   DEFAULT_CONVERSATION_TITLE,
   conversationTitle,
-  getMentorInterests,
-  relatedPostFor,
+  findExerciseConversation,
+  getConversationHistory,
+  getHobbyNames,
+  loadAssistantExercise,
+  type AssistantExercise,
 } from "@/lib/ai/conversations";
 import {
-  MENTOR_ACTIONS,
-  MENTOR_ACTION_LABELS,
-  MENTOR_HEADERS,
-  MENTOR_MESSAGE_MAX,
-  STREAM_RESET_OFFLINE,
-  appendStreamChunk,
-  type MentorMode,
+  ASSISTANT_ACTIONS,
+  ASSISTANT_ACTION_LABELS,
+  ASSISTANT_HEADERS,
+  ASSISTANT_MESSAGE_MAX,
+  STREAM_STATUS_MARK,
+  type AssistantErrorBody,
+  type AssistantErrorCode,
+  type StreamStatus,
 } from "@/lib/ai/shared";
 
-// POST /api/mentor — envia uma mensagem (ou ação rápida) ao mentor e recebe a resposta em streaming (text/plain).
-// Cabeçalhos: X-Conversation-Id, X-Hint-Level (1-3 ou vazio), X-Mentor-Mode (ai|offline), X-Related-Post (JSON codificado).
+// POST /api/mentor — pedido ao assistente; a resposta chega em streaming (text/plain).
+// Corpo: { exerciseId?, action: hint|explain|next|ask, message?, conversationId? }.
+// Cabeçalhos da resposta: X-Conversation-Id, X-Assistant-Mode (ação), X-Hint-Level (pistas).
+// Se a resposta não terminar normalmente, o fluxo acaba com STREAM_STATUS_MARK + estado.
+// Erros antes de a resposta começar: JSON { error, code, retryAfter? }.
 
 const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 
+const id = z.string().trim().min(1).max(64);
+
 const bodySchema = z
   .object({
-    conversationId: z.string().trim().min(1).max(64).nullish(),
-    exerciseId: z.string().trim().min(1).max(64).nullish(),
+    exerciseId: id.nullish(),
+    conversationId: id.nullish(),
+    action: z.enum(ASSISTANT_ACTIONS),
     message: z
       .string()
       .trim()
-      .max(MENTOR_MESSAGE_MAX, `A mensagem pode ter no máximo ${MENTOR_MESSAGE_MAX} caracteres.`)
+      .max(ASSISTANT_MESSAGE_MAX, `A pergunta pode ter no máximo ${ASSISTANT_MESSAGE_MAX} caracteres.`)
       .nullish(),
-    action: z.enum(MENTOR_ACTIONS).nullish(),
   })
-  .refine((b) => Boolean(b.action) || Boolean(b.message), { message: "Escreve uma mensagem primeiro." });
+  .refine((b) => b.action !== "ask" || Boolean(b.message), { message: "Escreve a tua pergunta primeiro." })
+  .refine((b) => b.action === "ask" || Boolean(b.exerciseId) || Boolean(b.conversationId), {
+    message: "Abre um exercício para pedires esta ajuda.",
+  });
 
-function jsonError(message: string, status: number, headers?: Record<string, string>) {
-  return NextResponse.json({ error: message }, { status, headers });
+function jsonError(code: AssistantErrorCode, error: string, status: number, retryAfter?: number) {
+  const body: AssistantErrorBody = { error, code, ...(retryAfter ? { retryAfter } : {}) };
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store", ...(retryAfter ? { "Retry-After": String(retryAfter) } : {}) },
+  });
+}
+
+function minutesLabel(seconds: number) {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return `${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
 }
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
-  if (!user) return jsonError("A tua sessão terminou. Entra outra vez para continuar.", 401);
-  if (!user.onboardedAt) return jsonError("Termina primeiro a configuração da tua Seed.", 403);
+  if (!user) return jsonError("unauthenticated", "A tua sessão terminou. Entra outra vez para continuar.", 401);
+  if (!user.onboardedAt) return jsonError("forbidden", "Termina primeiro a configuração da tua conta.", 403);
+  if (!isAIEnabled()) return jsonError("unavailable", "O assistente com IA não está disponível neste momento.", 503);
 
-  const raw = await request.json().catch(() => null);
-  const parsed = bodySchema.safeParse(raw);
-  if (!parsed.success) {
-    return jsonError(parsed.error.issues[0]?.message ?? "Pedido inválido.", 400);
-  }
-  const { conversationId, exerciseId, message, action } = parsed.data;
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return jsonError("invalid", parsed.error.issues[0]?.message ?? "Pedido inválido.", 400);
+  const { action } = parsed.data;
+  const message = parsed.data.message ?? "";
 
   const limit = rateLimit(`mentor:${user.id}`, RATE_LIMIT, RATE_WINDOW_MS);
   if (!limit.ok) {
-    const minutes = Math.max(1, Math.ceil(limit.retryAfterSec / 60));
     return jsonError(
-      `Já conversámos bastante nos últimos minutos. Faz uma pausa e volta daqui a ${minutes} ${minutes === 1 ? "minuto" : "minutos"} — eu fico aqui.`,
+      "rate_limited",
+      `Fizeste muitos pedidos ao assistente. Podes voltar a perguntar daqui a ${minutesLabel(limit.retryAfterSec)}.`,
       429,
-      { "Retry-After": String(limit.retryAfterSec) },
+      limit.retryAfterSec,
     );
   }
 
-  // ---------- Conversa e exercício (sempre da própria pessoa) ----------
-  let conversation = conversationId
-    ? await db.mentorConversation.findFirst({ where: { id: conversationId, userId: user.id } })
+  // ---------- Conversa e exercício (sempre da própria pessoa; o servidor decide tudo) ----------
+  let conversation = parsed.data.conversationId
+    ? await db.mentorConversation.findFirst({ where: { id: parsed.data.conversationId, userId: user.id } })
     : null;
-  if (conversationId && !conversation) return jsonError("Não encontrámos esta conversa.", 404);
+  if (parsed.data.conversationId && !conversation) return jsonError("not_found", "Não encontrámos esta conversa.", 404);
 
-  let exercise = null;
-  if (conversation?.exerciseId) {
-    exercise = await db.exercise.findFirst({ where: { id: conversation.exerciseId, userId: user.id } });
-  } else if (!conversation && exerciseId) {
-    exercise = await db.exercise.findFirst({ where: { id: exerciseId, userId: user.id } });
-    if (!exercise) return jsonError("Não encontrámos este exercício.", 404);
-    conversation = await db.mentorConversation.findFirst({
-      where: { userId: user.id, exerciseId: exercise.id },
-      orderBy: { updatedAt: "desc" },
-    });
+  const exerciseId = conversation ? conversation.exerciseId : (parsed.data.exerciseId ?? null);
+  if (conversation && parsed.data.exerciseId && parsed.data.exerciseId !== conversation.exerciseId) {
+    return jsonError("invalid", "Esta conversa é sobre outro exercício.", 400);
   }
 
-  const userText = action ? MENTOR_ACTION_LABELS[action] : (message ?? "");
-  if (!conversation) {
-    conversation = await db.mentorConversation.create({
-      data: { userId: user.id, exerciseId: exercise?.id ?? null, title: conversationTitle(exercise?.title, userText) },
-    });
+  let exercise: AssistantExercise | null = null;
+  if (exerciseId) {
+    exercise = await loadAssistantExercise(user.id, exerciseId);
+    if (!exercise) return jsonError("not_found", "Este exercício já não está disponível.", 404);
+    if (!conversation) conversation = await findExerciseConversation(user.id, exercise.id);
   }
 
-  const recent = await db.mentorMessage.findMany({
-    where: { conversationId: conversation.id },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-    select: { role: true, content: true, hintLevel: true },
-  });
-  const history: HistoryMessage[] = recent.reverse();
+  // ---------- Regras de cada ação (com o progresso guardado, nunca com dados do browser) ----------
+  if (action !== "ask" && !exercise) return jsonError("invalid", "Abre um exercício para pedires esta ajuda.", 400);
+  if (action === "explain" && exercise && (exercise.progress.attempts === 0 || exercise.progress.lastCorrect)) {
+    return jsonError("precondition", "Esta ajuda aparece depois de uma resposta errada. Responde primeiro ao exercício.", 409);
+  }
+  if (action === "next" && exercise && !exercise.progress.solved && !exercise.pathLesson.completedAt) {
+    return jsonError("precondition", "Resolve primeiro este exercício para veres o próximo passo.", 409);
+  }
 
-  const plan = planHint({ isExercise: Boolean(exercise), action: action ?? null, text: message ?? "", history });
+  const history = conversation ? await getConversationHistory(conversation.id) : [];
+  const hintLevel =
+    action === "hint" && exercise && !exercise.progress.solved
+      ? history.reduce((max, m) => (m.role === "assistant" && m.hintLevel ? Math.max(max, m.hintLevel) : max), 0) + 1
+      : null;
 
-  await db.mentorMessage.create({ data: { conversationId: conversation.id, role: "user", content: userText } });
-  const firstMessage = history.length === 0;
-  await db.mentorConversation.update({
-    where: { id: conversation.id },
-    data: {
-      updatedAt: new Date(),
-      ...(firstMessage && conversation.title === DEFAULT_CONVERSATION_TITLE
-        ? { title: conversationTitle(exercise?.title, userText) }
-        : {}),
-    },
-  });
-  revalidatePath("/mentor");
+  const userText = action === "ask" ? message : ASSISTANT_ACTION_LABELS[action];
 
-  // ---------- Contexto ----------
-  const [{ seed }, interests] = await Promise.all([getSeedProfile(user.id), getMentorInterests(user.id)]);
-  const fullHistory: HistoryMessage[] = [...history, { role: "user", content: userText, hintLevel: null }];
-  const related = await relatedPostFor({
-    userId: user.id,
-    exerciseTitle: exercise?.title,
-    interestSlug: exercise?.interestSlug ?? interests[0]?.slug ?? null,
-    userMessages: fullHistory.filter((m) => m.role === "user").map((m) => m.content),
-  }).catch(() => null);
+  let turn: TurnInput;
+  if (!exercise) turn = { action: "ask", exercise: null };
+  else if (action === "hint") turn = { action, exercise: exercise.context, progress: exercise.progress, hintLevel: hintLevel ?? 1 };
+  else if (action === "next") {
+    turn = {
+      action,
+      exercise: exercise.context,
+      progress: exercise.progress,
+      path: exercise.path,
+      lessonId: exercise.lessonId,
+      exerciseId: exercise.id,
+    };
+  } else turn = { action, exercise: exercise.context, progress: exercise.progress };
 
-  const offline = () =>
-    offlineMentorReply({
-      userId: user.id,
-      action: action ?? null,
-      plan,
-      text: message ?? "",
-      exercise,
-      seed,
-      interests,
-      turn: history.length,
-    });
+  const contextBlock = exercise
+    ? exerciseContextBlock(exercise.context, { hobbyName: exercise.hobbyName, lessonTitle: exercise.lessonTitle })
+    : freeContextBlock(await getHobbyNames(user.id));
 
-  // ---------- Resposta: IA em streaming, com mentor offline como rede de segurança ----------
+  // ---------- Pedido à API: só respondemos depois de a API aceitar (erros ainda vão em JSON) ----------
   const abort = new AbortController();
   request.signal.addEventListener("abort", () => abort.abort(), { once: true });
 
-  let mode: MentorMode = "offline";
-  let firstChunk = "";
-  let iterator: AsyncIterator<string, MentorStreamEnd> | null = null;
-
-  if (isAIEnabled()) {
-    const messages = buildMessages(
-      buildMentorContext(user, seed, exercise, interests),
-      fullHistory,
-      buildTurnInstruction({ action: action ?? null, isExercise: Boolean(exercise), plan }),
-    );
-    try {
-      iterator = streamMentorReply({ messages, signal: abort.signal })[Symbol.asyncIterator]();
-      // Não deixamos a pessoa minutos a olhar para os três pontinhos: sem primeiro pedaço a tempo,
-      // cancela o pedido à API e responde o mentor offline.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<"timeout">((resolve) => {
-        timer = setTimeout(() => resolve("timeout"), MENTOR_FIRST_CHUNK_MS);
-      });
-      const first = await Promise.race([iterator.next(), timeout]).finally(() => clearTimeout(timer));
-      if (first === "timeout") {
-        abort.abort();
-        throw new Error(`sem resposta em ${MENTOR_FIRST_CHUNK_MS / 1000} s`);
-      }
-      if (first.done) throw new Error("resposta vazia");
-      firstChunk = first.value;
-      mode = "ai";
-    } catch (error) {
-      console.error(`[seed:mentor] A usar o mentor offline: ${describeAIError(error)}`);
-      iterator = null;
-      mode = "offline";
-    }
+  let iterator: AsyncIterator<AssistantChunk, AssistantEnd>;
+  try {
+    iterator = streamAssistantReply({
+      system: buildSystem(contextBlock),
+      messages: buildMessages(history, userText, buildTurnInstruction(turn)),
+      signal: abort.signal,
+    })[Symbol.asyncIterator]();
+    const first = await iterator.next();
+    if (first.done) throw new Error("resposta vazia");
+  } catch (error) {
+    if (abort.signal.aborted) return new Response(null, { status: 499 });
+    console.error(`[seed:assistente] Falha ao pedir resposta: ${describeAIError(error)}`);
+    const kind = classifyAIError(error);
+    if (kind === "busy") return jsonError("busy", "O assistente está com muitos pedidos neste momento. Tenta outra vez daqui a pouco.", 503);
+    if (kind === "unavailable") return jsonError("unavailable", "O assistente com IA não está disponível neste momento.", 503);
+    return jsonError("failed", "Não foi possível falar com o assistente. Tenta outra vez.", 502);
   }
-  if (mode === "offline") firstChunk = await offline();
 
+  // ---------- A API aceitou: guarda a mensagem da pessoa e abre a conversa se for nova ----------
+  if (!conversation) {
+    conversation = await db.mentorConversation.create({
+      data: { userId: user.id, exerciseId: exercise?.id ?? null, title: conversationTitle(exercise?.context.title, userText) },
+    });
+  } else if (history.length === 0 && conversation.title === DEFAULT_CONVERSATION_TITLE) {
+    conversation = await db.mentorConversation.update({
+      where: { id: conversation.id },
+      data: { title: conversationTitle(exercise?.context.title, userText) },
+    });
+  }
   const conversationRef = conversation.id;
-  const encoder = new TextEncoder();
+  await db.mentorMessage.create({ data: { conversationId: conversationRef, role: "user", content: userText } });
+  await db.mentorConversation.update({ where: { id: conversationRef }, data: { updatedAt: new Date() } });
+  revalidatePath("/mentor");
 
+  const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       let text = "";
       let closed = false;
-      const send = (chunk: string) => {
-        if (!chunk) return;
-        text = appendStreamChunk(text, chunk).text;
-        if (closed) return;
+      const write = (chunk: string) => {
+        if (closed || !chunk) return;
         try {
           controller.enqueue(encoder.encode(chunk));
         } catch {
@@ -203,45 +202,45 @@ export async function POST(request: Request) {
         }
       };
 
-      // A pista só fica gasta se a resposta chegou inteira (offline conta sempre).
-      let countsAsHint = true;
-      send(firstChunk);
-      if (iterator) {
-        try {
-          for (;;) {
-            const next = await iterator.next();
-            if (next.done) {
-              countsAsHint = next.value.complete;
-              // Cortada pelo limite sem nada de útil: responde o mentor offline (essa resposta é inteira)
-              if (next.value.stopReason === "max_tokens" && !text.replace(/…$/, "").trim()) {
-                send(STREAM_RESET_OFFLINE + (await offline()));
-                countsAsHint = true;
-              }
-              break;
-            }
-            send(next.value);
+      let status: StreamStatus | null = null;
+      try {
+        for (;;) {
+          const next = await iterator.next();
+          if (next.done) {
+            if (next.value.status === "refusal") status = "refusal";
+            else if (next.value.status === "truncated") status = "truncated";
+            break;
           }
-        } catch (error) {
-          countsAsHint = false;
-          if (!abort.signal.aborted) {
-            console.error(`[seed:mentor] Falha a meio da resposta: ${describeAIError(error)}`);
-            send(STREAM_RESET_OFFLINE + (await offline()));
-            countsAsHint = true;
+          if (next.value.kind === "text") {
+            text += next.value.text;
+            write(next.value.text);
           }
         }
+      } catch (error) {
+        if (!abort.signal.aborted) {
+          console.error(`[seed:assistente] Falha a meio da resposta: ${describeAIError(error)}`);
+          status = "error";
+        }
       }
+      if (status) write(STREAM_STATUS_MARK + status);
 
-      const content = text.trim();
+      // Guarda só texto real do modelo. Uma recusa é descartada (o texto parcial não conta).
+      const content = status === "refusal" ? "" : text.trim();
       if (content) {
-        await db.mentorMessage.create({
-          data: {
-            conversationId: conversationRef,
-            role: "assistant",
-            content,
-            hintLevel: countsAsHint ? plan.hintLevel : null,
-          },
-        });
-        await db.mentorConversation.update({ where: { id: conversationRef }, data: { updatedAt: new Date() } });
+        try {
+          await db.mentorMessage.create({
+            data: {
+              conversationId: conversationRef,
+              role: "assistant",
+              content,
+              // A pista só fica gasta se a resposta chegou inteira.
+              hintLevel: status === null && !abort.signal.aborted ? hintLevel : null,
+            },
+          });
+          await db.mentorConversation.update({ where: { id: conversationRef }, data: { updatedAt: new Date() } });
+        } catch (error) {
+          console.error(`[seed:assistente] Não foi possível guardar a resposta: ${error instanceof Error ? error.message : "erro"}`);
+        }
       }
       if (!closed) {
         try {
@@ -261,10 +260,9 @@ export async function POST(request: Request) {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Accel-Buffering": "no",
-      [MENTOR_HEADERS.conversationId]: conversationRef,
-      [MENTOR_HEADERS.hintLevel]: plan.hintLevel ? String(plan.hintLevel) : "",
-      [MENTOR_HEADERS.mode]: mode,
-      ...(related ? { [MENTOR_HEADERS.relatedPost]: encodeURIComponent(JSON.stringify(related)) } : {}),
+      [ASSISTANT_HEADERS.conversationId]: conversationRef,
+      [ASSISTANT_HEADERS.mode]: action,
+      [ASSISTANT_HEADERS.hintLevel]: hintLevel ? String(hintLevel) : "",
     },
   });
 }

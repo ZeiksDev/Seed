@@ -3,41 +3,42 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
+import { MAIN_NAV, isNavActive } from "@/components/shell/nav-items";
 
-const TABS = [
-  { href: "/inicio", label: "Início", emoji: "🏠" },
-  { href: "/explorar", label: "Explorar", emoji: "🧭" },
-  { href: "/crescer", label: "Crescer", emoji: "📈" },
-  { href: "/comunidade", label: "Comunidade", emoji: "💬" },
-  { href: "/minha-seed", label: "A Minha Seed", emoji: "🪴" },
-] as const;
-
+/**
+ * Navegação inferior (telemóvel e tablet). Em desktop (lg+) a barra lateral substitui-a.
+ * Cinco colunas iguais; o ícone fica numa "pílula" que indica a secção ativa e o rótulo fica
+ * por baixo, com tamanho mínimo legível. Em ecrãs muito estreitos o rótulo pode ir para duas
+ * linhas, mas nunca invade a coluna vizinha (testado a 320 e 360 px).
+ */
 export function BottomNav() {
   const pathname = usePathname();
   return (
     <nav
       aria-label="Navegação principal"
-      className="fixed bottom-0 inset-x-0 z-40 border-t border-line bg-cream/95 backdrop-blur pb-safe"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-cream/95 pb-safe pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur lg:hidden"
     >
-      {/* Cinco colunas iguais: o texto encolhe com o ecrã e "A Minha Seed" pode ir para duas linhas,
-          para que nenhum rótulo invada a coluna vizinha (360 px e 320 px incluídos). */}
-      <ul className="mx-auto grid max-w-[480px] grid-cols-5 gap-x-0.5 px-1 pt-2">
-        {TABS.map((tab) => {
-          const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+      <ul className="mx-auto grid max-w-mobile grid-cols-5 px-0.5 pt-1.5">
+        {MAIN_NAV.map((tab) => {
+          const active = isNavActive(pathname, tab.href);
           return (
             <li key={tab.href} className="min-w-0">
               <Link
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-full min-w-0 flex-col items-center gap-0.5 rounded-2xl px-0.5 py-2 text-[clamp(9.5px,2.85vw,12px)] leading-tight transition focus-visible:outline-2 focus-visible:outline-leaf",
-                  active ? "bg-leaf-soft font-semibold text-leaf-dark" : "font-medium text-muted hover:text-ink",
+                  "group flex h-full min-w-0 flex-col items-center gap-1 rounded-2xl pt-1 pb-1.5 text-[clamp(10px,3vw,12.5px)] leading-[1.15] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-leaf",
+                  "motion-press",
+                  active ? "font-semibold text-leaf-dark" : "font-medium text-muted hover:text-ink",
                 )}
               >
-                <span className="text-[22px] leading-none" aria-hidden>
-                  {tab.emoji}
+                <span className="relative flex h-8 w-full max-w-14 items-center justify-center">
+                  <span aria-hidden className="motion-indicator absolute inset-0 rounded-full bg-leaf-soft" />
+                  <span aria-hidden className="relative text-[21px] leading-none">
+                    {tab.emoji}
+                  </span>
                 </span>
-                <span className="max-w-full text-center text-balance">{tab.label}</span>
+                <span className="max-w-full text-center text-balance break-words">{tab.label}</span>
               </Link>
             </li>
           );

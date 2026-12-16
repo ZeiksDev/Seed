@@ -1,23 +1,13 @@
 import "server-only";
-import { db } from "../db";
-import { getInterest } from "../content";
-import { findRelatedPost } from "./community";
-import type { MentorInterest } from "./mentor";
-import { MENTOR_ACTION_LABELS } from "./shared";
+import { db } from "@/lib/db";
+import { getHobbyPath, getUserHobbies, PUBLISHED, type HobbyPath, type PathLesson } from "@/lib/learning/catalog";
+import { isExerciseType } from "@/lib/exercises/schema";
+import type { ContextExercise } from "./exercise-context";
+import type { HistoryMessage } from "./mentor";
 
-// Acesso a dados das conversas com o mentor (sempre filtrado pelo dono).
+// Acesso a dados do assistente (sempre filtrado pela própria pessoa).
 
-export const DEFAULT_CONVERSATION_TITLE = "Conversa com o mentor";
-
-/** Interesses da pessoa, com nomes já resolvidos (incluindo personalizados). */
-export async function getMentorInterests(userId: string): Promise<MentorInterest[]> {
-  const rows = await db.userInterest.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
-  return rows.map((r) => ({
-    slug: r.interestSlug,
-    name: getInterest(r.interestSlug, r.customName).name,
-    experience: r.experience,
-  }));
-}
+export const DEFAULT_CONVERSATION_TITLE = "Conversa com o assistente";
 
 /** Título de uma conversa: o do exercício ou o início da primeira mensagem. */
 export function conversationTitle(exerciseTitle: string | null | undefined, firstMessage: string) {
@@ -27,36 +17,98 @@ export function conversationTitle(exerciseTitle: string | null | undefined, firs
   return clean.length > 60 ? `${clean.slice(0, 59).trimEnd()}…` : clean;
 }
 
-const ACTION_LABEL_SET = new Set<string>(Object.values(MENTOR_ACTION_LABELS));
-
-/** Publicação da comunidade relacionada com o tema da conversa. */
-export async function relatedPostFor(input: {
-  userId: string;
-  exerciseTitle?: string | null;
-  interestSlug?: string | null;
-  userMessages: string[];
-}) {
-  const typed = input.userMessages.filter((m) => !ACTION_LABEL_SET.has(m)).slice(-3);
-  const query = [input.exerciseTitle ?? "", ...typed].join(" ").trim();
-  if (!query) return null;
-  return findRelatedPost(query, input.interestSlug, { excludeAuthorId: input.userId });
+/** Ligação para o exercício dentro do leitor de lições. */
+export function exerciseHref(lessonId: string, exerciseId: string) {
+  return `/licoes/${lessonId}?exercicio=${encodeURIComponent(exerciseId)}`;
 }
 
-/** Conversa mais recente sobre um exercício da pessoa (ou uma nova). Null se o exercício não for dela. */
-export async function findOrCreateExerciseConversation(userId: string, exerciseId: string) {
-  const exercise = await db.exercise.findFirst({ where: { id: exerciseId, userId }, select: { id: true, title: true } });
-  if (!exercise) return null;
-  const existing = await db.mentorConversation.findFirst({
-    where: { userId, exerciseId: exercise.id },
+export type AssistantExercise = {
+  id: string;
+  lessonId: string;
+  context: ContextExercise;
+  lessonTitle: string;
+  hobbyName: string;
+  progress: { attempts: number; solved: boolean; lastCorrect: boolean; lastAnswer: unknown };
+  path: HobbyPath;
+  pathLesson: PathLesson;
+};
+
+/**
+ * Exercício para o assistente, com as mesmas regras do leitor de lições (getLessonForPlayer):
+ * exercício, lição e passatempo publicados e lição desbloqueada para esta pessoa. Null caso contrário.
+ * Inclui a solução e o progresso guardado — só para uso no servidor.
+ */
+export async function loadAssistantExercise(userId: string, exerciseId: string): Promise<AssistantExercise | null> {
+  const exercise = await db.exercise.findUnique({
+    where: { id: exerciseId },
+    include: {
+      lesson: { include: { hobby: true } },
+      progress: { where: { userId }, select: { attempts: true, solvedAt: true, lastCorrect: true, lastAnswer: true } },
+    },
+  });
+  if (
+    !exercise ||
+    !isExerciseType(exercise.type) ||
+    exercise.status !== PUBLISHED ||
+    exercise.lesson.status !== PUBLISHED ||
+    exercise.lesson.hobby.status !== PUBLISHED
+  ) {
+    return null;
+  }
+  const path = await getHobbyPath(userId, exercise.lesson.hobby.slug);
+  const pathLesson = path?.lessons.find((l) => l.id === exercise.lessonId);
+  if (!path || !pathLesson || pathLesson.state === "locked") return null;
+  if (!pathLesson.exercises.some((e) => e.id === exercise.id)) return null;
+
+  const progress = exercise.progress[0];
+  return {
+    id: exercise.id,
+    lessonId: exercise.lessonId,
+    context: {
+      type: exercise.type,
+      title: exercise.title,
+      prompt: exercise.prompt,
+      code: exercise.code,
+      language: exercise.language,
+      data: exercise.data,
+      explanation: exercise.explanation,
+      hints: exercise.hints,
+    },
+    lessonTitle: exercise.lesson.title,
+    hobbyName: exercise.lesson.hobby.name,
+    progress: {
+      attempts: progress?.attempts ?? 0,
+      solved: Boolean(progress?.solvedAt),
+      lastCorrect: progress?.lastCorrect ?? false,
+      lastAnswer: progress?.lastAnswer ?? null,
+    },
+    path,
+    pathLesson,
+  };
+}
+
+/** Conversa mais recente da pessoa sobre um exercício (ou null). */
+export async function findExerciseConversation(userId: string, exerciseId: string) {
+  return db.mentorConversation.findFirst({
+    where: { userId, exerciseId },
     orderBy: { updatedAt: "desc" },
-    select: { id: true },
   });
-  if (existing) return existing.id;
-  const created = await db.mentorConversation.create({
-    data: { userId, exerciseId: exercise.id, title: conversationTitle(exercise.title, "") },
-    select: { id: true },
+}
+
+/** Histórico real de uma conversa, por ordem cronológica, com o nível de pista das respostas. */
+export async function getConversationHistory(conversationId: string): Promise<(HistoryMessage & { hintLevel: number | null })[]> {
+  const recent = await db.mentorMessage.findMany({
+    where: { conversationId },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+    select: { role: true, content: true, hintLevel: true },
   });
-  return created.id;
+  return recent.reverse();
+}
+
+/** Nomes dos passatempos publicados que a pessoa escolheu (contexto das conversas livres). */
+export async function getHobbyNames(userId: string) {
+  return (await getUserHobbies(userId)).map((h) => h.name);
 }
 
 /** Conversa livre nova (reaproveita uma vazia, para não acumular conversas sem mensagens). */

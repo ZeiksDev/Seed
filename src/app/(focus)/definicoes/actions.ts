@@ -7,16 +7,14 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { deleteUploadFiles } from "@/lib/uploads";
 import { createSession, destroySession, hashPassword, requireOnboardedUser, verifyPassword } from "@/lib/auth";
-import { INTERESTS, slugifyCustomInterest } from "@/lib/content";
-import { createRoadmap } from "@/lib/services/roadmap";
+import { getPublishedHobby } from "@/lib/learning/catalog";
 import { awardMilestone } from "@/lib/services/milestones";
 import { rateLimit, rateLimitMessage, resetRateLimit } from "@/lib/rate-limit";
 import { AVATAR_COLORS, EXPERIENCES, GOALS, WEEKLY_TIMES } from "@/lib/types";
-import { CUSTOM_INTEREST_MAX, CUSTOM_INTEREST_MIN } from "@/app/onboarding/options";
 
 export type SettingsState = { ok?: boolean; message?: string; error?: string; fieldErrors?: Record<string, string> };
 
-const MAX_INTERESTS = 15;
+const MAX_INTERESTS = 20;
 
 function firstIssue(error: z.ZodError) {
   return error.issues[0]?.message ?? "Verifica os dados e tenta outra vez.";
@@ -71,70 +69,66 @@ export async function updateRhythm(_prev: SettingsState, formData: FormData): Pr
   return { ok: true, message: "Ritmo atualizado. Sem pressa — ajusta sempre que precisares." };
 }
 
-// ---------- Interesses ----------
-const catalogSlugs = new Set(INTERESTS.map((i) => i.slug));
+// ---------- Passatempos ----------
+const hobbySlugSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z0-9][a-z0-9-]{0,78}[a-z0-9]$/, "Escolhe um passatempo da lista.");
 
-const interestSchema = z.discriminatedUnion("mode", [
-  z.object({
-    mode: z.literal("catalog"),
-    slug: z.string().refine((s) => catalogSlugs.has(s), "Escolhe um interesse da lista."),
-    experience: z.enum(EXPERIENCES, "Indica a tua experiência."),
-  }),
-  z.object({
-    mode: z.literal("custom"),
-    name: z
-      .string()
-      .trim()
-      .min(CUSTOM_INTEREST_MIN, "Escreve um nome um pouco maior.")
-      .max(CUSTOM_INTEREST_MAX, `Usa no máximo ${CUSTOM_INTEREST_MAX} caracteres.`),
-    experience: z.enum(EXPERIENCES, "Indica a tua experiência."),
-  }),
-]);
+const addHobbySchema = z.object({
+  slug: hobbySlugSchema,
+  experience: z.enum(EXPERIENCES, "Indica a tua experiência."),
+});
 
+function revalidateLearning(slug?: string) {
+  revalidatePath("/definicoes");
+  revalidatePath("/inicio");
+  revalidatePath("/crescer");
+  revalidatePath("/explorar");
+  revalidatePath("/comecar");
+  if (slug) revalidatePath(`/aprender/${slug}`);
+}
+
+/** Junta um passatempo publicado aos da pessoa. */
 export async function addInterest(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
   const user = await requireOnboardedUser();
-  const parsed = interestSchema.safeParse({
-    mode: formData.get("mode"),
-    slug: formData.get("slug") ?? "",
-    name: String(formData.get("name") ?? "").replace(/\s+/g, " "),
-    experience: formData.get("experience") ?? "",
-  });
+  const parsed = addHobbySchema.safeParse({ slug: formData.get("slug") ?? "", experience: formData.get("experience") ?? "" });
   if (!parsed.success) return { error: firstIssue(parsed.error) };
-  const data = parsed.data;
 
-  // Um nome personalizado igual a um interesse do catálogo usa o do catálogo.
-  let slug: string;
-  let customName: string | null = null;
-  if (data.mode === "catalog") {
-    slug = data.slug;
-  } else {
-    // Mesma regra do onboarding: sem acentos, maiúsculas nem pontuação ("Programacao" é "Programação").
-    const customSlug = slugifyCustomInterest(data.name);
-    const match = INTERESTS.find((i) => slugifyCustomInterest(i.name) === customSlug);
-    slug = match ? match.slug : customSlug;
-    customName = match ? null : data.name;
-  }
+  // O conteúdo tem de existir e estar publicado no backoffice.
+  const hobby = await getPublishedHobby(parsed.data.slug);
+  if (!hobby) return { error: "Este passatempo não está disponível." };
 
   const [existing, count] = await Promise.all([
-    db.userInterest.findUnique({ where: { userId_interestSlug: { userId: user.id, interestSlug: slug } } }),
+    db.userInterest.findUnique({ where: { userId_interestSlug: { userId: user.id, interestSlug: hobby.slug } } }),
     db.userInterest.count({ where: { userId: user.id } }),
   ]);
-  if (existing) return { error: "Já tens este interesse no teu percurso." };
-  if (count >= MAX_INTERESTS) return { error: `Podes ter até ${MAX_INTERESTS} interesses. Que tal focares-te nos que já tens?` };
+  if (existing) return { error: "Já tens este passatempo." };
+  if (count >= MAX_INTERESTS) return { error: `Podes ter até ${MAX_INTERESTS} passatempos. Que tal focares-te nos que já tens?` };
 
   try {
-    await db.userInterest.create({ data: { userId: user.id, interestSlug: slug, customName, experience: data.experience } });
+    await db.userInterest.create({ data: { userId: user.id, interestSlug: hobby.slug, experience: parsed.data.experience } });
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return { error: "Já tens este interesse no teu percurso." };
-    }
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { error: "Já tens este passatempo." };
     throw e;
   }
-  await createRoadmap(user.id, slug, data.experience, customName);
-  await awardMilestone(user.id, "new-interest", slug);
+  if (count > 0) await awardMilestone(user.id, "new-interest", hobby.slug);
 
-  revalidatePath("/", "layout");
-  return { ok: true, message: "Novo interesse plantado 🌱 O teu percurso já está pronto em Crescer." };
+  revalidateLearning(hobby.slug);
+  return { ok: true, message: `${hobby.emoji} ${hobby.name} adicionado. A primeira lição já está à tua espera no início.` };
+}
+
+/**
+ * Tira um passatempo da lista da pessoa. O progresso (tentativas, exercícios e lições) fica
+ * guardado: se voltar a adicioná-lo, continua onde estava.
+ */
+export async function removeInterest(slug: string): Promise<SettingsState> {
+  const user = await requireOnboardedUser();
+  const parsed = hobbySlugSchema.safeParse(slug);
+  if (!parsed.success) return { error: "Passatempo inválido." };
+  await db.userInterest.deleteMany({ where: { userId: user.id, interestSlug: parsed.data } });
+  revalidateLearning(parsed.data);
+  return { ok: true, message: "Passatempo removido. O teu progresso fica guardado se quiseres voltar." };
 }
 
 // ---------- Palavra-passe ----------

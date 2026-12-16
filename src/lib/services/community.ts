@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { getInterest } from "../content";
+import { PUBLISHED, getHobbyMeta, listPublishedHobbies, visibleExerciseWhere } from "../learning/catalog";
 import { POST_TYPES, REACTION_KINDS, isOneOf, type PostType, type ReactionKind } from "../types";
 
 // ---------- Tipos de publicação ----------
@@ -125,7 +125,14 @@ const postInclude = {
     orderBy: { id: "asc" },
     include: { upload: { select: { id: true, mimeType: true, originalName: true } } },
   },
-  exercise: { select: { id: true, title: true, userId: true, stage: { select: { order: true } } } },
+  exercise: {
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      lesson: { select: { title: true, status: true, hobby: { select: { slug: true, name: true, status: true } } } },
+    },
+  },
   project: { select: { id: true, title: true, userId: true } },
   challenge: { select: { slug: true, title: true, emoji: true } },
   group: { select: { id: true, name: true } },
@@ -156,7 +163,8 @@ export type FeedPost = {
   attachments: { id: string; mimeType: string; originalName: string }[];
   commentCount: number;
   reactions: FeedReaction[];
-  exercise: { id: string; title: string; stageNumber: number | null; isMine: boolean } | null;
+  /** Exercício (do conteúdo publicado) que quem publicou resolveu na app. */
+  exercise: { id: string; title: string; lessonTitle: string; hobbyName: string; href: string | null } | null;
   project: { id: string; title: string; isMine: boolean } | null;
   challenge: { slug: string; title: string; emoji: string } | null;
   group: { id: string; name: string } | null;
@@ -176,12 +184,29 @@ export type FeedQuery = {
   take?: number;
 };
 
+/** Nome e emoji do passatempo de uma publicação (inclui interesses personalizados antigos). */
+async function resolveInterests(rows: PostRow[]) {
+  const out = new Map<string, { slug: string; name: string; emoji: string }>();
+  const published = new Map((await listPublishedHobbies()).map((h) => [h.slug, h]));
+  for (const row of rows) {
+    const slug = row.interestSlug;
+    if (!slug) continue;
+    const key = `${row.authorId}:${slug}`;
+    if (out.has(key)) continue;
+    const hobby = published.get(slug) ?? (await getHobbyMeta(slug));
+    const customName = hobby.id ? null : (row.author.interests.find((i) => i.interestSlug === slug)?.customName ?? null);
+    out.set(key, { slug, name: customName ?? hobby.name, emoji: hobby.emoji });
+  }
+  return out;
+}
+
 async function hydratePosts(viewerId: string, rows: PostRow[]): Promise<FeedPost[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
-  const [grouped, mine] = await Promise.all([
+  const [grouped, mine, interests] = await Promise.all([
     db.reaction.groupBy({ by: ["postId", "kind"], where: { postId: { in: ids } }, _count: { _all: true } }),
     db.reaction.findMany({ where: { postId: { in: ids }, userId: viewerId }, select: { postId: true, kind: true } }),
+    resolveInterests(rows),
   ]);
   const counts = new Map<string, number>();
   for (const g of grouped) counts.set(`${g.postId}:${g.kind}`, g._count._all);
@@ -189,10 +214,9 @@ async function hydratePosts(viewerId: string, rows: PostRow[]): Promise<FeedPost
 
   return rows.map((row) => {
     const type: PostType = isOneOf(POST_TYPES, row.type) ? row.type : "discussion";
-    const customName = row.interestSlug
-      ? (row.author.interests.find((i) => i.interestSlug === row.interestSlug)?.customName ?? null)
-      : null;
-    const interest = row.interestSlug ? getInterest(row.interestSlug, customName) : null;
+    const interest = row.interestSlug ? (interests.get(`${row.authorId}:${row.interestSlug}`) ?? null) : null;
+    const ex = row.exercise;
+    const hobbyVisible = ex ? ex.lesson.hobby.status === PUBLISHED : false;
     return {
       id: row.id,
       type,
@@ -202,7 +226,7 @@ async function hydratePosts(viewerId: string, rows: PostRow[]): Promise<FeedPost
       wantsCritique: row.wantsCritique,
       isMine: row.authorId === viewerId,
       author: { id: row.author.id, name: row.author.name, avatarColor: row.author.avatarColor },
-      interest: interest ? { slug: interest.slug, name: interest.name, emoji: interest.emoji } : null,
+      interest,
       attachments: row.attachments.map((a) => a.upload),
       commentCount: row._count.comments,
       reactions: REACTIONS_BY_TYPE[type].map((kind) => ({
@@ -211,12 +235,13 @@ async function hydratePosts(viewerId: string, rows: PostRow[]): Promise<FeedPost
         count: counts.get(`${row.id}:${kind}`) ?? 0,
         mine: used.has(`${row.id}:${kind}`),
       })),
-      exercise: row.exercise
+      exercise: ex
         ? {
-            id: row.exercise.id,
-            title: row.exercise.title,
-            stageNumber: row.exercise.stage ? row.exercise.stage.order + 1 : null,
-            isMine: row.exercise.userId === viewerId,
+            id: ex.id,
+            title: ex.title,
+            lessonTitle: ex.lesson.title,
+            hobbyName: ex.lesson.hobby.name,
+            href: hobbyVisible ? `/aprender/${ex.lesson.hobby.slug}` : null,
           }
         : null,
       project: row.project
@@ -275,6 +300,72 @@ export async function getPostComments(postId: string) {
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     include: { author: { select: { id: true, name: true, avatarColor: true } } },
   });
+}
+
+// ---------- Exercícios resolvidos (para ligar a uma publicação) ----------
+
+export type SolvedExerciseOption = {
+  id: string;
+  title: string;
+  lessonTitle: string;
+  hobbySlug: string;
+  hobbyName: string;
+  hobbyEmoji: string;
+};
+
+/**
+ * Exercícios publicados que a pessoa já resolveu na app (mais recentes primeiro).
+ * Só estes podem ser ligados a uma publicação.
+ */
+export async function listSolvedExercises(userId: string, take = 60): Promise<SolvedExerciseOption[]> {
+  const rows = await db.exerciseProgress.findMany({
+    where: { userId, solvedAt: { not: null }, exercise: visibleExerciseWhere },
+    orderBy: [{ solvedAt: "desc" }, { exerciseId: "asc" }],
+    take,
+    select: {
+      exercise: {
+        select: {
+          id: true,
+          title: true,
+          lesson: { select: { title: true, hobby: { select: { slug: true, name: true, emoji: true } } } },
+        },
+      },
+    },
+  });
+  return rows.map(({ exercise: e }) => ({
+    id: e.id,
+    title: e.title,
+    lessonTitle: e.lesson.title,
+    hobbySlug: e.lesson.hobby.slug,
+    hobbyName: e.lesson.hobby.name,
+    hobbyEmoji: e.lesson.hobby.emoji,
+  }));
+}
+
+/** O exercício indicado, se estiver publicado e a pessoa o tiver resolvido; caso contrário null. */
+export async function findSolvedExercise(userId: string, exerciseId: string): Promise<SolvedExerciseOption | null> {
+  const row = await db.exerciseProgress.findFirst({
+    where: { userId, exerciseId, solvedAt: { not: null }, exercise: visibleExerciseWhere },
+    select: {
+      exercise: {
+        select: {
+          id: true,
+          title: true,
+          lesson: { select: { title: true, hobby: { select: { slug: true, name: true, emoji: true } } } },
+        },
+      },
+    },
+  });
+  if (!row) return null;
+  const e = row.exercise;
+  return {
+    id: e.id,
+    title: e.title,
+    lessonTitle: e.lesson.title,
+    hobbySlug: e.lesson.hobby.slug,
+    hobbyName: e.lesson.hobby.name,
+    hobbyEmoji: e.lesson.hobby.emoji,
+  };
 }
 
 /** Primeira letra em minúscula (para "5 pessoas a terminar a primeira ilustração"). */

@@ -1,269 +1,190 @@
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check, Lock } from "lucide-react";
 import { Badge, ButtonLink, Card, EmptyState, ProgressBar } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
-import { getInterest, type Interest } from "@/lib/content";
 import { formatDate } from "@/lib/format";
-import { roadmapProgress } from "@/lib/services/roadmap";
-import { focusRing } from "./_components/evolution";
+import { ACHIEVEMENTS } from "@/lib/learning/achievements";
+import { getHobbyPath, getUserHobbies, type HobbyPath, type PathLesson } from "@/lib/learning/catalog";
+import { HobbyIcon, focusRing, pathStats, plural } from "./_components/hobby";
 import { Achievements } from "./achievements";
-import { CompleteStageButton } from "./complete-stage";
-import { prepareRoadmapAction } from "./actions";
-import { SubmitButton } from "./submit-button";
-
-type StageRow = {
-  id: string;
-  order: number;
-  title: string;
-  status: string;
-  exercises: { id: string; title: string; completedAt: Date | null }[];
-};
 
 async function loadPercurso(userId: string) {
-  const [interests, roadmaps, milestones] = await Promise.all([
-    db.userInterest.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
-    db.roadmap.findMany({
-      where: { userId },
-      include: {
-        stages: {
-          orderBy: { order: "asc" },
-          include: {
-            exercises: {
-              orderBy: [{ completedAt: "asc" }, { startedAt: "asc" }],
-              select: { id: true, title: true, completedAt: true },
-            },
-          },
-        },
-      },
-    }),
+  const [hobbies, milestones] = await Promise.all([
+    getUserHobbies(userId),
     db.milestone.findMany({ where: { userId }, orderBy: { achievedAt: "desc" } }),
   ]);
-  return { interests, roadmaps, milestones };
+  const paths = (await Promise.all(hobbies.map((h) => getHobbyPath(userId, h.slug)))).filter((p): p is HobbyPath => p !== null);
+  return { paths, milestones };
 }
 
+/** Percurso real em cada passatempo (lições e exercícios resolvidos) e conquistas. */
 export async function PercursoTab({ userId, selectedSlug }: { userId: string; selectedSlug: string | null }) {
-  const { interests, roadmaps, milestones } = await loadPercurso(userId);
-  const roadmapBySlug = new Map(roadmaps.map((r) => [r.interestSlug, r]));
+  const { paths, milestones } = await loadPercurso(userId);
 
-  if (interests.length === 0) {
+  const earned = new Set(milestones.map((m) => m.key));
+  const achievements = (
+    <Achievements
+      items={milestones.map((m) => ({ id: m.id, emoji: m.emoji, title: m.title, date: formatDate(m.achievedAt) }))}
+      upcoming={ACHIEVEMENTS.filter((a) => !earned.has(a.key)).map((a) => ({ key: a.key, emoji: a.emoji, title: a.title, description: a.description }))}
+    />
+  );
+
+  if (paths.length === 0) {
     return (
       <>
-        <EmptyState title="Ainda não plantaste nenhum interesse">
-          Escolhe algo que te dê curiosidade e preparamos um percurso ao teu ritmo.
+        <EmptyState title="Ainda não escolheste nenhum passatempo">
+          Escolhe algo que te dê curiosidade: cada passatempo tem lições curtas com exercícios para resolveres na app.
         </EmptyState>
         <ButtonLink href="/explorar" className="mt-5">
-          Explorar interesses
+          Ver passatempos
         </ButtonLink>
+        {achievements}
       </>
     );
   }
 
-  const focused = interests.find((i) => i.interestSlug === selectedSlug) ?? interests[0]!;
-  const others = interests.filter((i) => i.id !== focused.id);
-  const focusedInterest = getInterest(focused.interestSlug, focused.customName);
-  const focusedRoadmap = roadmapBySlug.get(focused.interestSlug);
+  const focused = paths.find((p) => p.hobby.slug === selectedSlug) ?? paths[0]!;
+  const others = paths.filter((p) => p.hobby.slug !== focused.hobby.slug);
 
   return (
     <>
-      {focusedRoadmap ? (
-        <RoadmapCard interest={focusedInterest} stages={focusedRoadmap.stages} />
-      ) : (
-        <MissingRoadmapCard interest={focusedInterest} />
-      )}
-
-      {milestones.length > 0 ? (
-        <Achievements
-          items={milestones.map((m) => ({ id: m.id, emoji: m.emoji, title: m.title, date: formatDate(m.achievedAt) }))}
-        />
-      ) : (
-        <>
-          <h2 className="mt-6 mb-3 text-[18px] font-bold text-ink">Conquistas recentes</h2>
-          <EmptyState emoji="🌟" title="As tuas conquistas vão aparecer aqui">
-            Celebram aquilo que crias e aprendes — nunca dias seguidos.
-          </EmptyState>
-        </>
-      )}
+      <PathCard path={focused} />
 
       {others.length > 0 && (
-        <ul className="mt-4 space-y-3">
-          {others.map((ui) => {
-            const interest = getInterest(ui.interestSlug, ui.customName);
-            const roadmap = roadmapBySlug.get(ui.interestSlug);
-            const progress = roadmap ? roadmapProgress(roadmap.stages) : 0;
-            return (
-              <li key={ui.id}>
+        <section aria-labelledby="outros-titulo" className="mt-6">
+          <h2 id="outros-titulo" className="mb-3 text-[18px] font-bold text-ink">
+            Outros passatempos
+          </h2>
+          <ul className="space-y-3">
+            {others.map((p) => (
+              <li key={p.hobby.slug}>
                 <Link
-                  href={`/crescer?tab=percurso&interesse=${encodeURIComponent(ui.interestSlug)}`}
-                  aria-label={`Ver o percurso de ${interest.name}: ${progress}%`}
-                  className={cn(
-                    "block rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-card)] transition hover:brightness-[0.99]",
-                    focusRing,
-                  )}
+                  href={`/crescer?tab=percurso&interesse=${encodeURIComponent(p.hobby.slug)}`}
+                  aria-label={`Ver o progresso em ${p.hobby.name}: ${p.percent}%`}
+                  className={cn("flex items-center gap-3 rounded-[var(--radius-card)] bg-white p-4 shadow-[var(--shadow-card)] transition hover:shadow-md", focusRing)}
                 >
-                  <div className="mb-2.5 flex items-center justify-between gap-3">
-                    <span className="truncate text-[17px] font-bold text-ink">
-                      <span aria-hidden>{interest.emoji}</span> {interest.name}
+                  <HobbyIcon hobby={p.hobby} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="mb-2 flex items-center justify-between gap-3">
+                      <span className="truncate text-[16px] font-bold text-ink">{p.hobby.name}</span>
+                      <span className="text-[14px] font-semibold text-muted">{p.percent}%</span>
                     </span>
-                    <span className="text-[15px] font-semibold text-muted">{roadmap ? `${progress}%` : "Por preparar"}</span>
-                  </div>
-                  <ProgressBar value={progress} tone="sky" />
+                    <ProgressBar value={p.percent} tone="sky" />
+                  </span>
                 </Link>
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </section>
       )}
+
+      {achievements}
 
       <ButtonLink href="/crescer/evolucao" className="mt-6">
         Ver a minha evolução
       </ButtonLink>
       <div className="mt-4 text-center">
         <Link href="/explorar" className={cn("rounded-md text-[15px] font-semibold text-leaf hover:underline", focusRing)}>
-          + Plantar outro interesse
+          + Juntar outro passatempo
         </Link>
       </div>
     </>
   );
 }
 
-function RoadmapCard({ interest, stages }: { interest: Interest; stages: StageRow[] }) {
-  const progress = roadmapProgress(stages);
-  const allDone = stages.length > 0 && stages.every((s) => s.status === "done");
-
+function PathCard({ path }: { path: HobbyPath }) {
+  const { lessonsDone, lessonsTotal, finished } = pathStats(path);
   return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate text-[20px] font-bold text-ink">
-          <span aria-hidden>{interest.emoji}</span> {interest.name}
-        </h2>
-        <span className="text-[17px] font-bold text-leaf">{progress}%</span>
+    <Card>
+      <div className="flex items-center gap-3">
+        <HobbyIcon hobby={path.hobby} />
+        <h2 className="min-w-0 flex-1 truncate text-[20px] font-bold text-ink">{path.hobby.name}</h2>
+        <span className="text-[17px] font-bold text-leaf">{path.percent}%</span>
       </div>
-      <ProgressBar value={progress} className="mt-3 mb-4" />
+      <ProgressBar value={path.percent} className="mt-3" />
+      <p className="mt-2 text-[14px] text-muted">
+        {plural(path.solved, "exercício resolvido", "exercícios resolvidos")} de {path.total} ·{" "}
+        {lessonsDone}/{lessonsTotal} {lessonsTotal === 1 ? "lição" : "lições"}
+      </p>
 
-      {allDone && (
-        <p className="mb-3 rounded-2xl bg-leaf-mist px-4 py-3 text-[15px] leading-snug text-ink-soft">
-          <span aria-hidden>🎉</span> Percorreste todas as etapas. O que vem a seguir é teu: um projeto novo, um estilo próprio, outra
-          curiosidade.
+      {finished && (
+        <p className="mt-4 rounded-2xl bg-leaf-mist px-4 py-3 text-[15px] leading-snug text-ink-soft">
+          <span aria-hidden>🏁</span> Completaste o percurso publicado. Quando houver lições novas, aparecem aqui.
         </p>
       )}
 
-      <ol className="space-y-1">
-        {stages.map((stage) => (
-          <StageItem key={stage.id} stage={stage} />
-        ))}
-      </ol>
+      {path.lessons.length === 0 ? (
+        <p className="mt-4 text-[15px] text-muted">Ainda não há lições publicadas. A equipa está a prepará-las.</p>
+      ) : (
+        <ol className="mt-4 space-y-1">
+          {path.lessons.map((lesson, i) => (
+            <LessonItem key={lesson.id} lesson={lesson} index={i} nextExerciseId={path.currentLesson?.id === lesson.id ? path.nextExerciseId : null} />
+          ))}
+        </ol>
+      )}
+
+      <Link
+        href={`/aprender/${path.hobby.slug}`}
+        className={cn("mt-4 inline-block rounded-md text-[15px] font-semibold text-leaf hover:underline", focusRing)}
+      >
+        Abrir o percurso completo →
+      </Link>
     </Card>
   );
 }
 
-function StageItem({ stage }: { stage: StageRow }) {
-  const number = stage.order + 1;
-  if (stage.status === "done") {
+function LessonItem({ lesson, index, nextExerciseId }: { lesson: PathLesson; index: number; nextExerciseId: string | null }) {
+  const number = index + 1;
+  if (lesson.state === "done") {
     return (
-      <li className="flex items-center gap-3 py-1.5">
-        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-leaf text-white">
-          <Check className="size-4" strokeWidth={3} aria-hidden />
-        </span>
-        <span className="text-[16px] text-ink">
-          {stage.title}
-          <span className="sr-only"> (concluída)</span>
-        </span>
+      <li>
+        <Link href={`/licoes/${lesson.id}`} className={cn("flex items-center gap-3 rounded-xl py-1.5 hover:bg-leaf-mist/60", focusRing)}>
+          <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-leaf text-white">
+            <Check className="size-4" strokeWidth={3} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1 text-[16px] text-ink">
+            {lesson.title}
+            <span className="sr-only"> (concluída)</span>
+          </span>
+          {lesson.completedAt && <span className="shrink-0 text-[13px] text-muted">{formatDate(lesson.completedAt)}</span>}
+        </Link>
       </li>
     );
   }
 
-  if (stage.status === "current") {
-    const open = stage.exercises.find((e) => !e.completedAt);
-    const done = stage.exercises.filter((e) => e.completedAt);
-    const head = (
-      <>
-        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-leaf text-[14px] font-bold text-leaf">
-          {number}
-        </span>
-        <span className="min-w-0 flex-1 text-[16px] font-bold leading-snug text-ink">{stage.title}</span>
-        <Badge>Em curso</Badge>
-      </>
-    );
+  if (lesson.state === "current") {
+    const href = nextExerciseId ? `/licoes/${lesson.id}?exercicio=${nextExerciseId}` : `/licoes/${lesson.id}`;
     return (
-      <li className="py-1.5" aria-current="step">
-        {open ? (
-          <Link
-            href={`/exercicios/${open.id}`}
-            aria-label={`${stage.title} — em curso. Continuar o exercício “${open.title}”`}
-            className={cn("flex items-center gap-3 rounded-xl", focusRing)}
-          >
-            {head}
-          </Link>
-        ) : (
-          <div className="flex items-center gap-3">{head}</div>
-        )}
-
-        <div className="mt-2.5 ml-10 space-y-2.5">
-          {open && (
-            <Link
-              href={`/exercicios/${open.id}`}
-              className={cn("block rounded-xl bg-cream px-3.5 py-2.5 text-[14px] text-ink-soft hover:bg-cream-dark/60", focusRing)}
-            >
-              <span className="font-semibold text-ink">A seguir:</span> {open.title} →
-            </Link>
-          )}
-          {done.length > 0 && (
-            <div>
-              <div className="mb-1 text-[13px] font-semibold text-muted">
-                {done.length === 1 ? "1 exercício feito nesta etapa" : `${done.length} exercícios feitos nesta etapa`}
-              </div>
-              <ul className="space-y-1">
-                {done.map((e) => (
-                  <li key={e.id}>
-                    <Link
-                      href={`/exercicios/${e.id}`}
-                      className={cn("inline-flex items-start gap-1.5 rounded text-[14px] text-ink-soft hover:underline", focusRing)}
-                    >
-                      <span aria-hidden className="text-leaf">
-                        ✓
-                      </span>
-                      {e.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <CompleteStageButton stageId={stage.id} stageTitle={stage.title} />
-        </div>
+      <li aria-current={nextExerciseId ? "step" : undefined}>
+        <Link href={href} className={cn("block rounded-xl py-1.5", focusRing)}>
+          <span className="flex items-center gap-3">
+            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-leaf text-[14px] font-bold text-leaf">
+              {number}
+            </span>
+            <span className="min-w-0 flex-1 text-[16px] font-bold leading-snug text-ink">{lesson.title}</span>
+            <Badge>{lesson.solved > 0 ? "Em curso" : "A seguir"}</Badge>
+          </span>
+          <span className="mt-1.5 ml-10 block">
+            <span className="block text-[13px] text-muted">
+              {lesson.solved} de {lesson.total} exercícios · ~{lesson.estimatedMinutes} min
+            </span>
+            <ProgressBar value={lesson.total ? (lesson.solved / lesson.total) * 100 : 0} className="mt-1.5" />
+          </span>
+        </Link>
       </li>
     );
   }
 
   return (
     <li className="flex items-center gap-3 py-1.5">
-      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-cream text-[14px] font-semibold text-muted">
-        {number}
+      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-cream text-muted">
+        <Lock className="size-3.5" aria-hidden />
       </span>
-      <span className="text-[16px] text-muted">{stage.title}</span>
+      <span className="text-[16px] text-muted">
+        {lesson.title}
+        <span className="sr-only"> (bloqueada até concluíres a lição anterior)</span>
+      </span>
     </li>
-  );
-}
-
-function MissingRoadmapCard({ interest }: { interest: Interest }) {
-  return (
-    <Card>
-      <h2 className="text-[20px] font-bold text-ink">
-        <span aria-hidden>{interest.emoji}</span> {interest.name}
-      </h2>
-      <p className="mt-2 text-[15px] leading-snug text-muted">
-        Ainda não há um percurso para este interesse. Preparamos um caminho em etapas, com exercícios práticos ao teu ritmo.
-      </p>
-      <form action={prepareRoadmapAction} className="mt-4">
-        <input type="hidden" name="interestSlug" value={interest.slug} />
-        <SubmitButton
-          pendingLabel="A preparar…"
-          className="inline-flex h-11 items-center rounded-xl bg-leaf px-5 text-[15px] font-semibold text-white transition hover:bg-leaf-dark disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
-        >
-          Preparar o meu percurso
-        </SubmitButton>
-      </form>
-    </Card>
   );
 }

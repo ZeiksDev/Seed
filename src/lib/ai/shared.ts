@@ -1,57 +1,55 @@
-// Definições do mentor partilhadas entre servidor e cliente (sem dependências de servidor).
+// Definições do assistente partilhadas entre servidor e cliente (sem dependências de servidor).
 
-export const MENTOR_ACTIONS = ["hint", "example", "solution", "start", "suggest"] as const;
-export type MentorAction = (typeof MENTOR_ACTIONS)[number];
+export const ASSISTANT_ACTIONS = ["hint", "explain", "next", "ask"] as const;
+export type AssistantAction = (typeof ASSISTANT_ACTIONS)[number];
+export type AssistantQuickAction = Exclude<AssistantAction, "ask">;
 
-/** Texto dos botões de resposta rápida (também guardado como mensagem da pessoa). */
-export const MENTOR_ACTION_LABELS: Record<MentorAction, string> = {
-  hint: "Dá-me outra pista",
-  example: "Mostra-me um exemplo",
-  solution: "Explica a solução",
-  start: "Ajuda-me a começar",
-  suggest: "Sugere um exercício",
+/** Texto dos botões de ação rápida (também guardado como mensagem da pessoa no histórico). */
+export const ASSISTANT_ACTION_LABELS: Record<AssistantQuickAction, string> = {
+  hint: "Dá-me uma pista",
+  explain: "Explica o meu erro",
+  next: "Qual é o próximo passo?",
 };
 
-/** Ações disponíveis numa conversa sobre um exercício vs. numa conversa livre. */
-export const EXERCISE_ACTIONS: MentorAction[] = ["hint", "example", "solution"];
-export const FREE_ACTIONS: MentorAction[] = ["start", "suggest"];
+/** Tamanho máximo de uma pergunta escrita. */
+export const ASSISTANT_MESSAGE_MAX = 1000;
 
-/** Número de pistas da escada de ajuda. */
-export const MAX_HINTS = 3;
-
-export const MENTOR_MESSAGE_MAX = 2000;
-
-/** Marcadores no fluxo de texto: o cliente apaga o que recebeu até aqui. */
-export const STREAM_RESET = "\u001e";
-/** Igual a STREAM_RESET, mas o resto da resposta vem do mentor offline. */
-export const STREAM_RESET_OFFLINE = "\u001f";
-
-export const MENTOR_HEADERS = {
+export const ASSISTANT_HEADERS = {
   conversationId: "X-Conversation-Id",
+  /** Ação a que a resposta corresponde (hint | explain | next | ask). */
+  mode: "X-Assistant-Mode",
+  /** Nível da pista (1, 2, 3…) quando a ação é "hint". */
   hintLevel: "X-Hint-Level",
-  mode: "X-Mentor-Mode",
-  relatedPost: "X-Related-Post",
 } as const;
 
-export type MentorMode = "ai" | "offline";
-
-/** Publicação da comunidade relacionada com a conversa. */
-export type RelatedPost = { id: string; excerpt: string };
-
 /**
- * Junta um pedaço do fluxo ao texto já recebido, respeitando os marcadores de reinício.
- * `offline` fica true se o resto da resposta passou para o mentor offline.
- * `refused` fica true se o texto foi substituído pela mensagem de recusa (STREAM_RESET simples):
- * essa resposta não conta como pista.
+ * A resposta chega em text/plain. Se não terminar normalmente, o servidor acrescenta este
+ * marcador seguido do estado final (ver StreamStatus). O texto antes do marcador é a resposta.
  */
-export function appendStreamChunk(
-  current: string,
-  chunk: string,
-): { text: string; offline: boolean; refused: boolean } {
-  const combined = current + chunk;
-  const plain = combined.lastIndexOf(STREAM_RESET);
-  const toOffline = combined.lastIndexOf(STREAM_RESET_OFFLINE);
-  const reset = Math.max(plain, toOffline);
-  if (reset === -1) return { text: combined, offline: false, refused: false };
-  return { text: combined.slice(reset + 1), offline: toOffline !== -1, refused: plain > toOffline };
+export const STREAM_STATUS_MARK = "\u001e";
+
+/** refusal: o modelo recusou (o texto parcial deve ser descartado); truncated: cortada pelo limite; error: falhou a meio. */
+export const STREAM_STATUSES = ["refusal", "truncated", "error"] as const;
+export type StreamStatus = (typeof STREAM_STATUSES)[number];
+
+export function splitStreamStatus(raw: string): { text: string; status: StreamStatus | null } {
+  const at = raw.indexOf(STREAM_STATUS_MARK);
+  if (at === -1) return { text: raw, status: null };
+  const value = raw.slice(at + 1).trim();
+  const status = (STREAM_STATUSES as readonly string[]).includes(value) ? (value as StreamStatus) : "error";
+  return { text: raw.slice(0, at), status };
 }
+
+/** Códigos de erro devolvidos em JSON (`{ error, code, retryAfter? }`) antes de a resposta começar. */
+export type AssistantErrorCode =
+  | "unauthenticated"
+  | "forbidden"
+  | "invalid"
+  | "not_found"
+  | "precondition"
+  | "rate_limited"
+  | "busy"
+  | "unavailable"
+  | "failed";
+
+export type AssistantErrorBody = { error: string; code: AssistantErrorCode; retryAfter?: number };
