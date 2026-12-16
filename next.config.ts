@@ -25,11 +25,16 @@ const forwardingDomain = codespaceVar("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
 const codespaceOrigin =
   codespaceName && forwardingDomain ? `${codespaceName}-${process.env.PORT || "3000"}.${forwardingDomain}` : null;
 
-// Diagnóstico no arranque (só dentro de um Codespace): qual origem foi autorizada.
-if (codespaceOrigin) {
-  console.info(`[seed] Codespaces: formulários autorizados para https://${codespaceOrigin}`);
-} else if (process.env.CODESPACES === "true" || existsSync("/workspaces/.codespaces")) {
-  console.warn("[seed] Codespaces: nome do codespace não encontrado — o login e o registo vão falhar.");
+// O reencaminhamento de portas do Codespaces reescreve o cabeçalho Origin para localhost:<porta>,
+// por isso, só dentro de um Codespace, essa origem também é aceite. Fora do Codespaces nada muda.
+const inCodespace = Boolean(codespaceOrigin) || process.env.CODESPACES === "true" || existsSync("/workspaces/.codespaces");
+const codespaceAllowedOrigins = inCodespace
+  ? [codespaceOrigin, `localhost:${process.env.PORT || "3000"}`].filter((o): o is string => Boolean(o))
+  : [];
+
+// Diagnóstico no arranque (só dentro de um Codespace).
+if (inCodespace) {
+  console.info(`[seed] Codespaces: formulários autorizados para ${codespaceAllowedOrigins.join(", ")}`);
 }
 
 const nextConfig: NextConfig = {
@@ -40,7 +45,7 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
       bodySizeLimit: "12mb",
-      ...(codespaceOrigin ? { allowedOrigins: [codespaceOrigin] } : {}),
+      ...(codespaceAllowedOrigins.length > 0 ? { allowedOrigins: codespaceAllowedOrigins } : {}),
     },
   },
   turbopack: {
